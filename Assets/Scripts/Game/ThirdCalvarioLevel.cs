@@ -1029,13 +1029,29 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             c.stamina = Mathf.Min(100f, c.stamina + recov);
         }
 
+        var psData = PersistentGameManager.Instance.GetPlayer(c.playerIndex);
+        float accelMult = psData != null ? psData.BikeAccelerationMultiplier : 1.0f;
+        float topSpdMult = psData != null ? psData.BikeTopSpeedMultiplier : 1.0f;
+        float handlingMult = psData != null ? psData.BikeHandlingMultiplier : 1.0f;
+        float stabilityMult = psData != null ? psData.BikeStabilityMultiplier : 1.0f;
+
         float staminaFactor = c.exhausted ? 0.45f : Mathf.Lerp(0.65f, 1.0f, c.stamina / 100f);
-        float maxSpd = (56f + (c.boostTimer > 0f ? 18f : 0f)) * staminaFactor;
+        float maxSpd = ((56f * topSpdMult) + (c.boostTimer > 0f ? 18f : 0f)) * staminaFactor;
+
+        // Influencia física de pendientes: bajadas aumentan velocidad, subidas exigen más fuerza
+        if (slope < -0.05f)
+        {
+            c.speed += Mathf.Abs(slope) * 22f * dt; // Aceleración por gravedad en bajadas
+        }
+        else if (slope > 0.05f)
+        {
+            c.speed -= (slope * (16f / accelMult)) * dt; // Resistencia de pendiente mitigada por piñón
+        }
 
         if (pedalHard && !c.exhausted)
-            c.speed = Mathf.Min(maxSpd, c.speed + 24f * dt);
+            c.speed = Mathf.Min(maxSpd, c.speed + (24f * accelMult) * dt);
         else if (brakeOrRest)
-            c.speed = Mathf.Max(0f, c.speed - 32f * dt);
+            c.speed = Mathf.Max(0f, c.speed - (34f * handlingMult) * dt);
         else
             c.speed = Mathf.MoveTowards(c.speed, Mathf.Min(maxSpd, 22f), 14f * dt);
 
@@ -1047,7 +1063,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
         if (Mathf.Abs(steer) > 0.01f)
         {
-            c.headingYaw += steer * 92f * dt;
+            c.headingYaw += steer * (92f * handlingMult) * dt;
         }
         else if (c.speed > 4f)
         {
@@ -1058,14 +1074,14 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         Vector3 moveDir = Quaternion.Euler(0f, c.headingYaw, 0f) * Vector3.forward;
         c.worldPos += moveDir * ((c.speed / 3.6f) * dt);
 
-        // Zonas de viento: empuje lateral ambiental cuando el ciclista atraviesa sectores expuestos
+        // Zonas de viento: empuje lateral ambiental cuando el ciclista atraviesa sectores expuestos (mitigado por estabilidad del cuadro)
         for (int w = 0; w < windZones.Count; w++)
         {
             var wz = windZones[w];
             float distWz = Vector2.Distance(new Vector2(c.worldPos.x, c.worldPos.z), new Vector2(wz.center.x, wz.center.z));
             if (distWz < wz.radius)
             {
-                c.worldPos += wz.pushDirection * (wz.strength * dt);
+                c.worldPos += wz.pushDirection * ((wz.strength / stabilityMult) * dt);
                 if (statusTimer <= 0.1f)
                 {
                     statusMessage = $"🌬 ¡{wz.name}! Compensa el viento lateral con la dirección (A/D o Flechas).";
@@ -1092,7 +1108,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         float pitchDeg = -Mathf.Atan2(aheadY - c.elevationY, 2.2f) * Mathf.Rad2Deg;
 
         c.bike.position = new Vector3(c.worldPos.x, c.elevationY + 0.48f, c.worldPos.z);
-        c.bike.rotation = Quaternion.Euler(pitchDeg, c.headingYaw, -steer * 9f);
+        c.bike.rotation = Quaternion.Euler(pitchDeg, c.headingYaw, -steer * (14.5f * handlingMult) * Mathf.Clamp01(c.speed / 18f));
 
         if (c.compassArrow != null)
         {

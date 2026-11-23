@@ -21,7 +21,7 @@ public sealed class OptionsSceneController : MonoBehaviour
         }
         SetVolume(saved);
         if (backButton != null) backButton.onClick.AddListener(() => SceneManager.LoadScene("Menu"));
-        if (playButton != null) playButton.onClick.AddListener(() => SceneManager.LoadScene("Mapa_Jugable"));
+        if (playButton != null) playButton.onClick.AddListener(() => SceneManager.LoadScene("Nivel 3"));
     }
 
     static void AdaptOptionsCanvasToFullScreen()
@@ -56,6 +56,7 @@ public sealed class OptionsSceneController : MonoBehaviour
     {
         AudioListener.volume = value;
         PlayerPrefs.SetFloat("volumen_juego", value);
+        AndeanAudioSystem.EnsureInstance().SetMasterVolume(value);
         if (volumeValue != null) volumeValue.text = Mathf.RoundToInt(value * 100) + " %";
     }
 }

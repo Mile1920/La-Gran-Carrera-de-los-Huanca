@@ -559,54 +559,54 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             new
             {
                 id = 0,
-                title = "ARENA 1: EL RELOJ DE FUEGO 3D (SALTOS Y SUPERVIVENCIA)",
-                subtitle = "¡Salta con [ESPACIO] / [ENTER] sobre los brazos giratorios de fuego y atrapa estrellas doradas!",
-                npc = "Maestro Choque (Guardián del Reloj)",
+                title = "MINIJUEGO 1: EL SAPO DE LA SUERTE",
+                subtitle = "¡Apunta dirección, regula la fuerza oscilante y lanza fichas a la Boca del Sapo Dorado!",
+                npc = "Don Braulio (Maestro del Sapo)",
                 pos = new Vector3(-34f, 0f, -18f),
-                col = new Color(1.0f, 0.48f, 0.12f)
+                col = new Color(1.0f, 0.78f, 0.16f)
             },
             new
             {
                 id = 1,
-                title = "ARENA 2: LLUVIA DE PIÑATAS Y METEOROS 3D",
-                subtitle = "¡Corre en 3D para romper las Piñatas Reales que caen del cielo y esquiva las bombas de carbón!",
-                npc = "Cholita Kantuta (Reina de la Kermés)",
+                title = "MINIJUEGO 2: ¡QUE VIVA LA FIESTA! (RITMO)",
+                subtitle = "¡Sigue el compás de los caporales y presiona las notas musicales en el momento exacto!",
+                npc = "Cholita Kantuta (Reina del Ritmo)",
                 pos = new Vector3(-34f, 0f, 18f),
                 col = new Color(0.95f, 0.22f, 0.62f)
             },
             new
             {
                 id = 2,
-                title = "ARENA 3: EL PUENTE DE CRISTAL EN LAS ALTURAS 3D",
-                subtitle = "¡Observa qué cristales brillan firmes y salta en 3D de plataforma en plataforma hasta el Trofeo!",
-                npc = "Amauta Calixto (Arquitecto de Cristal)",
+                title = "MINIJUEGO 3: EL DESAFÍO DE LOS AROS",
+                subtitle = "¡Calcula el arco de tiro y lanza los aros hacia las botellas de chicha y artesanías tradicionales!",
+                npc = "Amauta Calixto (Maestro de Puntería)",
                 pos = new Vector3(34f, 0f, -18f),
                 col = new Color(0.18f, 0.82f, 1.0f)
             },
             new
             {
                 id = 3,
-                title = "ARENA 4: LABERINTO DE LOS CENTINELAS 3D",
-                subtitle = "¡Explora el laberinto de cristal en 3D, esquiva a los guardianes de luz y atrapa los Ídolos del Ekeko!",
-                npc = "Tío Rufino (Maestro del Laberinto)",
+                title = "MINIJUEGO 4: EL ECO DE LOS ANDES (MEMORIA)",
+                subtitle = "¡Escucha y memoriza la melodía de las 4 zampoñas andinas y repite la secuencia de notas!",
+                npc = "Músico Wari (Guardián de los Sikus)",
                 pos = new Vector3(34f, 0f, 18f),
                 col = new Color(0.24f, 0.92f, 0.48f)
             },
             new
             {
                 id = 4,
-                title = "COOPERACIÓN 3D: LAS ANTORCHAS DEL PADRE JUSTINO",
-                subtitle = "¡Tomen el fuego sagrado del centro y corran a encender los 4 Pebeteros Reales antes de que se apaguen!",
+                title = "DESAFÍO COOPERATIVO: LAS ANTORCHAS SAGRADAS",
+                subtitle = "¡Tomen el fuego sagrado de la plaza y enciendan los 4 pebeteros antes de que se extinga la llama!",
                 npc = "Caporal Fermín (Guardián del Fuego)",
                 pos = new Vector3(0f, 0f, -4f),
-                col = new Color(1.0f, 0.78f, 0.16f)
+                col = new Color(1.0f, 0.52f, 0.12f)
             },
             new
             {
                 id = 5,
-                title = "GRAN FINAL 3D: CAPTURA LA CORONA REAL DE PUCARANI",
-                subtitle = "¡Atrapa la Corona Dorada en movimiento para sumar puntos por segundo mientras tu rival intenta quitártela!",
-                npc = "Padre Justino (Juez Supremo)",
+                title = "MINIJUEGO 5: LA PRUEBA DEL EKEKO (AGILIDAD)",
+                subtitle = "¡Recolecta las miniaturas de la abundancia del Ekeko en la arena esquivando los torbellinos andinos!",
+                npc = "Abuelo Ekeko (Dador de Fortuna)",
                 pos = new Vector3(0f, 0f, 32f),
                 col = new Color(0.72f, 0.28f, 1.0f)
             }
@@ -2403,19 +2403,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
         }
 
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 54f, 109f, 24f), "1. RELOJ FUEGO", new Color(0.92f, 0.42f, 0.12f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 54f, 109f, 24f), "1. EL SAPO", new Color(0.92f, 0.72f, 0.14f, 0.96f), 10))
             OpenFestivalBoothByIndex(0);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 54f, 110f, 24f), "2. PIÑATAS 3D", new Color(0.85f, 0.22f, 0.56f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 54f, 110f, 24f), "2. RITMO FIESTA", new Color(0.85f, 0.22f, 0.56f, 0.96f), 10))
             OpenFestivalBoothByIndex(1);
 
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 82f, 109f, 24f), "3. PUENTE CRISTAL", new Color(0.16f, 0.68f, 0.92f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 82f, 109f, 24f), "3. LOS AROS", new Color(0.16f, 0.68f, 0.92f, 0.96f), 10))
             OpenFestivalBoothByIndex(2);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 82f, 110f, 24f), "4. LABERINTO 3D", new Color(0.20f, 0.74f, 0.42f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 82f, 110f, 24f), "4. ECO ANDES", new Color(0.20f, 0.74f, 0.42f, 0.96f), 10))
             OpenFestivalBoothByIndex(3);
 
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 110f, 109f, 24f), "C. ANTORCHAS", new Color(0.92f, 0.64f, 0.14f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 110f, 109f, 24f), "C. ANTORCHAS", new Color(0.92f, 0.54f, 0.14f, 0.96f), 10))
             OpenFestivalBoothByIndex(4);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 110f, 110f, 24f), "5. CORONA REAL", new Color(0.64f, 0.26f, 0.92f, 0.96f), 10))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 110f, 110f, 24f), "5. PRUEBA EKEKO", new Color(0.64f, 0.26f, 0.92f, 0.96f), 10))
             OpenFestivalBoothByIndex(5);
 
         string modeBtnLabel = currentMode == FiestaGameMode.Individual_1J

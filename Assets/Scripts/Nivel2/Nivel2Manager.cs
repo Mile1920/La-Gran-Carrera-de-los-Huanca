@@ -1548,9 +1548,20 @@ public sealed class Nivel2Manager : MonoBehaviour
         UpdateScore();
         SetMessage($"¡{pName} (J{pIdx + 1}) completó {actTitle} (+{finalPts} PTS en su cámara)!");
 
+        if (mgId == 1) PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "cuadro");
+        if (mgId == 2) PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "neumaticos");
+        if (mgId == 3) PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "cadena");
+        if (mgId == 4) PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "pinion");
+
         if (mgId == 5)
         {
             won = true;
+            // Desbloquear kit completo de mejoras de bicicleta para el Nivel 3 (Gran Carrera)
+            PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "cuadro");
+            PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "pinion");
+            PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "cadena");
+            PersistentGameManager.Instance.UnlockBicycleComponent(pIdx, "neumaticos");
+
             int leader = PersistentGameManager.Instance.GetPlayer(0).levelScores[1] >= PersistentGameManager.Instance.GetPlayer(1).levelScores[1] ? 0 : 1;
             PersistentGameManager.Instance.OpenLevelPodium(
                 1,

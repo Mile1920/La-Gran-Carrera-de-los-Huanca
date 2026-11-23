@@ -114,6 +114,17 @@ public class PlayerScore
     public int penaltiesCount;
     public int currentRank = 1;
 
+    // Componentes de Bicicleta conseguidos en Nivel 2 para la Gran Carrera (Nivel 3)
+    public bool hasUpgradedFrame = false;    // Cuadro Reforzado: +estabilidad y resistencia
+    public bool hasUpgradedPinion = false;   // Piñón de Montaña: +aceleración en subidas
+    public bool hasUpgradedChain = false;    // Cadena Andina: +velocidad punta
+    public bool hasUpgradedTires = false;    // Neumáticos de Tracción: +adherencia y frenado
+
+    public float BikeAccelerationMultiplier => hasUpgradedPinion ? 1.25f : 1.0f;
+    public float BikeTopSpeedMultiplier => hasUpgradedChain ? 1.20f : 1.0f;
+    public float BikeHandlingMultiplier => hasUpgradedTires ? 1.30f : 1.0f;
+    public float BikeStabilityMultiplier => hasUpgradedFrame ? 1.25f : 1.0f;
+
     public List<string> unlockedRewards = new List<string>();
 
     public PlayerScore() { }
@@ -732,6 +743,41 @@ public class PersistentGameManager : MonoBehaviour
         }
 
         return delta;
+    }
+
+    /// <summary>
+    /// Desbloquea un componente de bicicleta en el Nivel 2, otorgando mejoras directas de física para el Nivel 3.
+    /// </summary>
+    public void UnlockBicycleComponent(int playerId, string componentKey)
+    {
+        var p = GetPlayer(playerId);
+        if (p == null) return;
+        string lower = (componentKey ?? "").ToLowerInvariant();
+        string partName = "Componente";
+        if (lower.Contains("cuadro") || lower.Contains("frame"))
+        {
+            p.hasUpgradedFrame = true;
+            partName = "Cuadro Reforzado (+25% Estabilidad)";
+        }
+        else if (lower.Contains("piñon") || lower.Contains("pinion") || lower.Contains("piñón"))
+        {
+            p.hasUpgradedPinion = true;
+            partName = "Piñón de Montaña (+25% Aceleración)";
+        }
+        else if (lower.Contains("cadena") || lower.Contains("chain"))
+        {
+            p.hasUpgradedChain = true;
+            partName = "Cadena Andina (+20% Velocidad Punta)";
+        }
+        else if (lower.Contains("neumatico") || lower.Contains("neumático") || lower.Contains("llanta") || lower.Contains("tire"))
+        {
+            p.hasUpgradedTires = true;
+            partName = "Neumáticos de Tracción (+30% Agarre/Curvas)";
+        }
+
+        SaveSystem.SaveTournament(tournamentData);
+        Notify($"🔧 {p.playerName} instaló: {partName}!");
+        AndeanAudioSystem.Instance?.PlaySuccessChime();
     }
 
     /// <summary>

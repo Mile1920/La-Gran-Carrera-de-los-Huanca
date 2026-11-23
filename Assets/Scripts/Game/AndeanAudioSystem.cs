@@ -27,6 +27,40 @@ public sealed class AndeanAudioSystem : MonoBehaviour
     float pedalTimer;
     float brakeCooldown;
 
+    public float MasterVolume { get; private set; } = 0.8f;
+    public float MusicVolume { get; private set; } = 0.75f;
+    public float SfxVolume { get; private set; } = 0.85f;
+
+    public void SetMasterVolume(float vol)
+    {
+        MasterVolume = Mathf.Clamp01(vol);
+        AudioListener.volume = MasterVolume;
+        PlayerPrefs.SetFloat("volumen_juego", MasterVolume);
+        ApplyVolumes();
+    }
+
+    public void SetMusicVolume(float vol)
+    {
+        MusicVolume = Mathf.Clamp01(vol);
+        PlayerPrefs.SetFloat("volumen_musica", MusicVolume);
+        ApplyVolumes();
+    }
+
+    public void SetSfxVolume(float vol)
+    {
+        SfxVolume = Mathf.Clamp01(vol);
+        PlayerPrefs.SetFloat("volumen_sfx", SfxVolume);
+        ApplyVolumes();
+    }
+
+    public void ApplyVolumes()
+    {
+        if (musicSource != null) musicSource.volume = 0.32f * MusicVolume;
+        if (windSource != null) windSource.volume = 0.10f * SfxVolume;
+        if (pedalSource != null) pedalSource.volume = 0.35f * SfxVolume;
+        if (sfxSource != null) sfxSource.volume = 0.65f * SfxVolume;
+    }
+
     public static AndeanAudioSystem EnsureInstance()
     {
         if (Instance != null) return Instance;
@@ -101,6 +135,12 @@ public sealed class AndeanAudioSystem : MonoBehaviour
         sfxSource = gameObject.AddComponent<AudioSource>();
         sfxSource.spatialBlend = 0f;
         sfxSource.volume = 0.55f;
+
+        MasterVolume = PlayerPrefs.GetFloat("volumen_juego", 0.8f);
+        MusicVolume = PlayerPrefs.GetFloat("volumen_musica", 0.75f);
+        SfxVolume = PlayerPrefs.GetFloat("volumen_sfx", 0.85f);
+        AudioListener.volume = MasterVolume;
+        ApplyVolumes();
     }
 
     /// <summary>
