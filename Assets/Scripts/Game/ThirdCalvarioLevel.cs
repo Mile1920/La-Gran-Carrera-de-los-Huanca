@@ -92,6 +92,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         public Transform rearWheel, frontWheel;
         public Transform characterRoot, characterHips;
         public Transform compassArrow;
+        public ParticleSystem dustParticles;
         public PlayableGraph graph;
         public AnimationClipPlayable clipPlayable;
         public Camera cam;
@@ -354,6 +355,9 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             worldRoot, "Cordillera Real de Pucarani",
             new Vector3(0f, -2.5f, 60f),
             640f, 680f, 90, 90, 22f, 260f);
+
+        // Picos nevados 3D de la Cordillera Real (Illimani y Huayna Potosí) visibles en 360 grados
+        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(worldRoot, 340f, 110f, 24);
 
         // 2. Configurar y estilizar el Mapa de Blender "Mapa_Pucarani completo.fbx" como el escenario principal jugable
         GameObject sceneFbx = GameObject.Find("Mapa_Pucarani completo");
@@ -815,6 +819,25 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             score = PersistentGameManager.Instance.GetPlayer(idx).levelScores[0]
         };
 
+        // Sistema de partículas de polvo de tierra en la rueda trasera
+        var dustGo = new GameObject("Polvo_Rueda_Trasera_" + compName);
+        dustGo.transform.SetParent(bikeT, false);
+        dustGo.transform.localPosition = new Vector3(0f, 0.12f, -0.92f);
+        var ps = dustGo.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.startLifetime = 0.5f;
+        main.startSpeed = 1.2f;
+        main.startSize = 0.35f;
+        main.startColor = new Color(0.72f, 0.62f, 0.48f, 0.45f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 50;
+        var em = ps.emission;
+        em.rateOverTime = 0f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.16f;
+        mc.dustParticles = ps;
+
         if (flyingPrefab != null)
         {
             var p = bikeT.Find("Ciclista provisional");
@@ -1119,6 +1142,12 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         if (c.rearWheel != null) c.rearWheel.Rotate(Vector3.up, spin, Space.Self);
         if (c.frontWheel != null) c.frontWheel.Rotate(Vector3.up, spin, Space.Self);
 
+        if (c.dustParticles != null)
+        {
+            var em = c.dustParticles.emission;
+            em.rateOverTime = Mathf.Clamp(c.speed * 1.5f, 0f, 30f);
+        }
+
         if (c.clipPlayable.IsValid() && sharedFlyingClip != null && sharedFlyingClip.length > 0.05f)
         {
             double t = c.clipPlayable.GetTime();
@@ -1222,6 +1251,12 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         {
             ai.bike.position = new Vector3(ai.worldPos.x, ai.elevationY + 0.48f, ai.worldPos.z);
             ai.bike.rotation = Quaternion.Euler(-4f, ai.headingYaw, 0f);
+        }
+
+        if (ai.dustParticles != null)
+        {
+            var em = ai.dustParticles.emission;
+            em.rateOverTime = Mathf.Clamp(ai.speed * 1.5f, 0f, 30f);
         }
     }
 
@@ -1690,16 +1725,16 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     void DrawCyclistMountainHUD(Rect box, MountainCyclist c, PlayerScore ps, Color borderCol)
     {
-        RealisticEnvironmentGenerator.DrawStyledPanel(box, $"{c.competitorName.ToUpperInvariant()} ({ps.currentRank}° LUGAR GENERAL)", borderCol, new Color(0.09f, 0.06f, 0.04f, 0.92f), 13);
+        RealisticEnvironmentGenerator.DrawStyledCard(box, $"{c.competitorName.ToUpperInvariant()} ({ps.currentRank}° LUGAR GENERAL)", borderCol, new Color(0.08f, 0.10f, 0.15f, 0.88f), 12);
         int wpNum = Mathf.Clamp(c.nextWaypointIdx + 1, 1, ExpeditionWaypoints.Length);
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 34f, box.width - 20f, 20f),
+        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 32f, box.width - 20f, 18f),
             $"VEL: {c.speed:0} km/h | HITO: {wpNum}/{ExpeditionWaypoints.Length} | MIRADORES: {c.miradoresDiscovered}/4", 11, TextAnchor.MiddleLeft, Color.white);
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 54f, box.width - 20f, 20f),
+        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 52f, box.width - 20f, 18f),
             $"NIVEL 3: {ps.levelScores[2]} PTS  |  TOTAL: {ps.totalScore} PTS", 12, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
 
         // Barra de Resistencia / Energía (Stamina)
-        Rect stamBg = new Rect(box.x + 10f, box.y + 82f, box.width - 20f, 22f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(stamBg, "", new Color(0.65f, 0.55f, 0.25f), new Color(0.04f, 0.04f, 0.04f, 0.95f));
+        Rect stamBg = new Rect(box.x + 10f, box.y + 78f, box.width - 20f, 22f);
+        RealisticEnvironmentGenerator.DrawStyledPanel(stamBg, "", new Color(0.65f, 0.55f, 0.25f, 0.85f), new Color(0.04f, 0.04f, 0.04f, 0.90f));
         Color stamCol = c.exhausted ? new Color(0.95f, 0.22f, 0.20f) : (c.stamina > 40f ? new Color(0.22f, 0.88f, 0.42f) : new Color(0.98f, 0.68f, 0.16f));
         RealisticEnvironmentGenerator.DrawSolidRect(new Rect(stamBg.x + 2f, stamBg.y + 2f, (stamBg.width - 4f) * Mathf.Clamp01(c.stamina / 100f), stamBg.height - 4f), stamCol);
         RealisticEnvironmentGenerator.DrawStyledLabel(stamBg, $"RESISTENCIA MONTAÑA: {c.stamina:0}%" + (c.exhausted ? " (¡AGOTADO!)" : ""), 11, TextAnchor.MiddleCenter, Color.white);

@@ -833,6 +833,8 @@ public sealed class Nivel2Manager : MonoBehaviour
             new Vector3(0f, -0.04f, 0f),
             420f, 420f, 110, 110, 175f, 175f);
 
+        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(root, 220f, 85f, 20);
+
         Vector3[] treePositions =
         {
             new Vector3(-26f, 0f, -26f), new Vector3(26f, 0f, -26f),

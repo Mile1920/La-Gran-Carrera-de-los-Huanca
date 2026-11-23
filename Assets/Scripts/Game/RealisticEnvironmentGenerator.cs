@@ -187,6 +187,100 @@ public static class RealisticEnvironmentGenerator
         return mat;
     }
 
+    public static Material GetAguayoMaterial(Color primaryColor, Vector2 tiling)
+    {
+        string key = "AguayoRealista_" + primaryColor + tiling;
+        if (materialCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+        int size = 128;
+        var albedo = new Texture2D(size, size, TextureFormat.RGBA32, true);
+        var heights = new float[size, size];
+
+        Color[] patternStripes =
+        {
+            primaryColor,
+            new Color(0.96f, 0.78f, 0.14f), // Dorado
+            primaryColor * 0.75f,
+            new Color(0.16f, 0.72f, 0.88f), // Turquesa
+            new Color(0.92f, 0.22f, 0.38f), // Magenta
+            new Color(0.18f, 0.82f, 0.45f)  // Verde coca
+        };
+
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                int stripeIdx = (x / 14) % patternStripes.Length;
+                Color baseCol = patternStripes[stripeIdx];
+
+                // Textura tejida andina (trama y urdimbre)
+                float weaveX = Mathf.Abs(Mathf.Sin(x * Mathf.PI / 2f));
+                float weaveY = Mathf.Abs(Mathf.Sin(y * Mathf.PI / 2f));
+                float weave = (weaveX * 0.5f + weaveY * 0.5f);
+                float noise = Mathf.PerlinNoise(x * 0.25f, y * 0.25f) * 0.15f;
+
+                float h = Mathf.Clamp01(weave * 0.75f + noise);
+                heights[x, y] = h;
+
+                Color c = Color.Lerp(baseCol * 0.78f, baseCol * 1.12f, h);
+                albedo.SetPixel(x, y, c);
+            }
+        }
+        albedo.Apply(true);
+        albedo.wrapMode = TextureWrapMode.Repeat;
+        var normal = BuildNormalMap(heights, size, 1.8f);
+        var mat = BuildPbrMaterial(albedo, normal, Color.white, 0.18f, 0.02f, tiling);
+        materialCache[key] = mat;
+        return mat;
+    }
+
+    /// <summary>
+    /// Genera un horizonte panorámico majestuoso de la Cordillera Real (Illimani, Huayna Potosí) y cerros altiplánicos
+    /// alrededor de la escena, eliminando el vacío oscuro y dotando al juego de identidad visual andina.
+    /// </summary>
+    public static void BuildAndeanMountainBackdrop(Transform parent, float radius = 220f, float mountainHeight = 75f, int peakCount = 18)
+    {
+        var mountainRoot = new GameObject("Horizonte_Cordillera_Real_Pucarani").transform;
+        mountainRoot.SetParent(parent, false);
+
+        var rockMat = GetRockMaterial(new Color(0.55f, 0.46f, 0.38f), new Vector2(4f, 8f));
+        var snowMat = new Material(LitShader) { color = new Color(0.94f, 0.96f, 1.0f) };
+        if (snowMat.HasProperty("_Smoothness")) snowMat.SetFloat("_Smoothness", 0.45f);
+
+        for (int i = 0; i < peakCount; i++)
+        {
+            float angle = (i / (float)peakCount) * 360f;
+            float rad = angle * Mathf.Deg2Rad;
+            float dist = radius + Mathf.Sin(i * 2.3f) * 25f;
+            float h = mountainHeight * (0.65f + Mathf.Abs(Mathf.Sin(i * 1.7f)) * 0.65f);
+            float width = 45f + Mathf.Cos(i * 1.5f) * 15f;
+
+            Vector3 pos = new Vector3(Mathf.Cos(rad) * dist, h * 0.5f - 4f, Mathf.Sin(rad) * dist);
+
+            // Cuerpo del Nevado / Cerro
+            var mountain = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            mountain.name = $"Pico_Andino_{i}";
+            mountain.transform.SetParent(mountainRoot, false);
+            mountain.transform.position = pos;
+            mountain.transform.localScale = new Vector3(width, h * 0.5f, width * 0.85f);
+            mountain.transform.rotation = Quaternion.Euler(0f, angle + 45f, 0f);
+            mountain.GetComponent<Renderer>().sharedMaterial = rockMat;
+            Object.Destroy(mountain.GetComponent<Collider>());
+
+            // Cumbre Nevada en los picos más altos
+            if (h > mountainHeight * 0.85f)
+            {
+                var snowPeak = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                snowPeak.name = $"Cumbre_Nevada_{i}";
+                snowPeak.transform.SetParent(mountain.transform, false);
+                snowPeak.transform.localPosition = new Vector3(0f, 0.82f, 0f);
+                snowPeak.transform.localScale = new Vector3(0.72f, 0.45f, 0.72f);
+                snowPeak.GetComponent<Renderer>().sharedMaterial = snowMat;
+                Object.Destroy(snowPeak.GetComponent<Collider>());
+            }
+        }
+    }
+
     public static Material GetRockMaterial(Color tint, Vector2 tiling)
     {
         return CreateTexturedMaterial("RocaRealista_" + tint + tiling,
@@ -548,19 +642,58 @@ public static class RealisticEnvironmentGenerator
 
     public static void DrawStyledPanel(Rect rect, string title, Color borderColor, Color bgColor, int titleFontSize = 15)
     {
-        // Sombra exterior suave
-        DrawSolidRect(new Rect(rect.x + 3f, rect.y + 3f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.55f));
-        // Borde dorado/andino
-        DrawSolidRect(rect, borderColor);
-        // Fondo interior oscuro de alto contraste
-        DrawSolidRect(new Rect(rect.x + 2.5f, rect.y + 2.5f, rect.width - 5f, rect.height - 5f), bgColor);
+        // Sombra exterior suave moderna
+        DrawSolidRect(new Rect(rect.x + 2f, rect.y + 3f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.45f));
+        // Fondo interior de alto contraste
+        DrawSolidRect(rect, bgColor);
+
+        // Borde fino y estilizado (1.2px) en lugar de recuadro grueso
+        float b = 1.2f;
+        Color subtleBorder = new Color(borderColor.r, borderColor.g, borderColor.b, 0.65f);
+        DrawSolidRect(new Rect(rect.x, rect.y, rect.width, b), subtleBorder);
+        DrawSolidRect(new Rect(rect.x, rect.yMax - b, rect.width, b), subtleBorder);
+        DrawSolidRect(new Rect(rect.x, rect.y, b, rect.height), subtleBorder);
+        DrawSolidRect(new Rect(rect.xMax - b, rect.y, b, rect.height), subtleBorder);
+
+        // Listón de aguayo decorativo multicolor en el borde superior
+        float stripeW = rect.width / 5f;
+        Color[] ribbonCols = { new Color(0.92f, 0.22f, 0.35f), new Color(0.96f, 0.78f, 0.16f), new Color(0.18f, 0.82f, 0.48f), new Color(0.16f, 0.68f, 0.95f), new Color(0.72f, 0.25f, 0.88f) };
+        for (int i = 0; i < 5; i++)
+        {
+            DrawSolidRect(new Rect(rect.x + i * stripeW, rect.y, stripeW, 2.5f), ribbonCols[i]);
+        }
 
         if (!string.IsNullOrEmpty(title))
         {
-            Rect headerRect = new Rect(rect.x + 2.5f, rect.y + 2.5f, rect.width - 5f, 28f);
-            DrawSolidRect(headerRect, new Color(borderColor.r * 0.32f, borderColor.g * 0.25f, borderColor.b * 0.12f, 0.95f));
-            DrawSolidRect(new Rect(rect.x + 2.5f, rect.y + 29.5f, rect.width - 5f, 1.5f), borderColor * 0.85f);
+            Rect headerRect = new Rect(rect.x + 4f, rect.y + 4f, rect.width - 8f, 24f);
+            DrawSolidRect(headerRect, new Color(borderColor.r * 0.22f, borderColor.g * 0.18f, borderColor.b * 0.10f, 0.92f));
+            DrawSolidRect(new Rect(rect.x + 4f, rect.y + 27.5f, rect.width - 8f, 1f), subtleBorder);
             DrawStyledLabel(headerRect, title, titleFontSize, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.55f));
+        }
+    }
+
+    public static void DrawStyledCard(Rect rect, string headerTitle, Color accentColor, Color bgColor, int titleFontSize = 11)
+    {
+        // Sombra suave translúcida
+        DrawSolidRect(new Rect(rect.x + 2f, rect.y + 2f, rect.width, rect.height), new Color(0f, 0f, 0f, 0.38f));
+        // Fondo translúcido tipo cristal esmerilado
+        DrawSolidRect(rect, bgColor);
+
+        // Borde fino 1px sutil
+        Color subtleBorder = new Color(accentColor.r, accentColor.g, accentColor.b, 0.42f);
+        float b = 1f;
+        DrawSolidRect(new Rect(rect.x, rect.y, rect.width, b), subtleBorder);
+        DrawSolidRect(new Rect(rect.x, rect.yMax - b, rect.width, b), subtleBorder);
+        DrawSolidRect(new Rect(rect.x, rect.y, b, rect.height), subtleBorder);
+        DrawSolidRect(new Rect(rect.xMax - b, rect.y, b, rect.height), subtleBorder);
+
+        // Franja de acento superior con el color del jugador o tema
+        DrawSolidRect(new Rect(rect.x, rect.y, rect.width, 3f), accentColor);
+
+        if (!string.IsNullOrEmpty(headerTitle))
+        {
+            Rect hRect = new Rect(rect.x + 8f, rect.y + 4f, rect.width - 16f, 20f);
+            DrawStyledLabel(hRect, headerTitle, titleFontSize, TextAnchor.MiddleLeft, new Color(1f, 0.92f, 0.65f));
         }
     }
 

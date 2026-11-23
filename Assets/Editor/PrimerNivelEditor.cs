@@ -25,17 +25,11 @@ static class PrimerNivelEditor
 
     static void BuildActiveSceneIfNeeded()
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-        var scene = SceneManager.GetActiveScene();
-        if (scene.path != ScenePath) return;
-
-        bool needsRebuild = GameObject.Find(RootName) == null || !EditorPrefs.GetBool(UpgradePrefKey, false);
-        if (!needsRebuild) return;
-
-        var old = GameObject.Find(RootName);
-        if (old != null) Object.DestroyImmediate(old);
-        Build(scene);
-        EditorPrefs.SetBool(UpgradePrefKey, true);
+        // Desactivado: La progresión oficial definitiva establece que:
+        // - Nivel 1 es La Gran Fiesta de Pucarani (Assets/Scenes/Nivel 3.unity gestionado por GranFiestaPucaraniLevel.cs).
+        // - Nivel 2 es El Desafío de los Huancas (Assets/Scenes/Nivel2_Recoleccion.unity gestionado por Nivel2Manager.cs).
+        // - Nivel 3 es La Gran Carrera de los Huancas (Assets/Scenes/Mapa_Jugable.unity gestionado por ThirdCalvarioLevel.cs con el mapa de Blender).
+        return;
     }
 
     [MenuItem("Juego/Reconstruir nivel 1 en la escena")]

@@ -48,7 +48,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         var scaler = canvas.GetComponent<CanvasScaler>();
         if (scaler == null) scaler = canvas.gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1280f, 720f);
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 0.5f;
 
@@ -75,15 +75,15 @@ public sealed class MenuPrincipalController : MonoBehaviour
             titleTransform.anchorMin = new Vector2(0.5f, 1f);
             titleTransform.anchorMax = new Vector2(0.5f, 1f);
             titleTransform.pivot = new Vector2(0.5f, 1f);
-            titleTransform.anchoredPosition = new Vector2(0f, -34f);
-            titleTransform.sizeDelta = new Vector2(980f, 145f);
+            titleTransform.anchoredPosition = new Vector2(0f, -48f);
+            titleTransform.sizeDelta = new Vector2(1380f, 180f);
         }
 
         Color btnFill = new Color(0.90f, 0.82f, 0.68f, 0.96f);
-        ConfigureMenuButton(canvas.transform, "Button", new Vector2(0f, -20f), new Vector2(290f, 52f), btnFill);
-        ConfigureMenuButton(canvas.transform, "Multijugador", new Vector2(0f, -86f), new Vector2(290f, 52f), btnFill);
-        ConfigureMenuButton(canvas.transform, "Opciones", new Vector2(0f, -152f), new Vector2(290f, 52f), btnFill);
-        ConfigureMenuButton(canvas.transform, "Salida", new Vector2(0f, -218f), new Vector2(290f, 52f), btnFill);
+        ConfigureMenuButton(canvas.transform, "Button", new Vector2(0f, -28f), new Vector2(360f, 64f), btnFill);
+        ConfigureMenuButton(canvas.transform, "Multijugador", new Vector2(0f, -112f), new Vector2(360f, 64f), btnFill);
+        ConfigureMenuButton(canvas.transform, "Opciones", new Vector2(0f, -196f), new Vector2(360f, 64f), btnFill);
+        ConfigureMenuButton(canvas.transform, "Salida", new Vector2(0f, -280f), new Vector2(360f, 64f), btnFill);
     }
 
     static void ConfigureMenuButton(Transform canvasRoot, string childName, Vector2 anchoredPos, Vector2 size, Color bgColor)
@@ -170,9 +170,9 @@ public sealed class MenuPrincipalController : MonoBehaviour
             return;
 
         Matrix4x4 prevMatrix = GUI.matrix;
-        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Screen.width / 1280f, Screen.height / 720f, 1f));
+        GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Screen.width / 1920f, Screen.height / 1080f, 1f));
 
-        RealisticEnvironmentGenerator.DrawSolidRect(new Rect(0f, 0f, 1280f, 720f), new Color(0f, 0f, 0f, 0.65f));
+        RealisticEnvironmentGenerator.DrawSolidRect(new Rect(0f, 0f, 1920f, 1080f), new Color(0f, 0f, 0f, 0.65f));
         if (currentModal == ModalType.TwoPlayersOnly)
             DrawTwoPlayersOnlyModal();
         else
@@ -183,7 +183,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
 
     void DrawTwoPlayersOnlyModal()
     {
-        var box = new Rect(640f - 350f, 360f - 235f, 700f, 470f);
+        var box = new Rect(960f - 390f, 540f - 270f, 780f, 540f);
         RealisticEnvironmentGenerator.DrawStyledPanel(
             box,
             "★ COMPETENCIA MULTIJUGADOR Y 2VS2 (EQUIPOS E INDIVIDUAL) ★",
@@ -192,12 +192,12 @@ public sealed class MenuPrincipalController : MonoBehaviour
             17);
 
         RealisticEnvironmentGenerator.DrawStyledLabel(
-            new Rect(box.x + 30f, box.y + 42f, 640f, 28f),
+            new Rect(box.x + 30f, box.y + 42f, 720f, 28f),
             "DOS RIVALES / DOS EQUIPOS (2vs2) · Puntuación Individual y Acumulada en los 3 Niveles:",
             14, TextAnchor.MiddleCenter, new Color(1f, 0.90f, 0.58f));
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 82f, 620f, 60f),
+            new Rect(box.x + 40f, box.y + 82f, 700f, 64f),
             "🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI (2J / 2vs2)\nFeria y Kermés Andina, Padre Justino, Juegos Tradicionales de Puntería, Ritmo y Memoria",
             new Color(0.56f, 0.24f, 0.68f, 0.96f), 13))
         {
@@ -207,7 +207,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 154f, 620f, 60f),
+            new Rect(box.x + 40f, box.y + 160f, 700f, 64f),
             "🛠  NIVEL 2: EL DESAFÍO DE LOS HUANCAS (2J / 2vs2)\nExploración Extensa de Pucarani, Preparación de Bicicletas, Repartos y Taller de Don Braulio",
             new Color(0.76f, 0.38f, 0.12f, 0.96f), 13))
         {
@@ -217,7 +217,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 226f, 620f, 60f),
+            new Rect(box.x + 40f, box.y + 238f, 700f, 64f),
             "⛰  NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS (2J / 2vs2)\nGran Duelo Final de Ciclismo Andino en el Circuito Real de Montaña de Blender",
             new Color(0.16f, 0.46f, 0.78f, 0.96f), 13))
         {
@@ -228,7 +228,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 302f, 300f, 46f),
+            new Rect(box.x + 40f, box.y + 322f, 340f, 50f),
             "▶ CONTINUAR PARTIDA GUARDADA",
             new Color(0.18f, 0.58f, 0.28f, 0.96f), 13))
         {
@@ -237,7 +237,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 360f, box.y + 302f, 300f, 46f),
+            new Rect(box.x + 400f, box.y + 322f, 340f, 50f),
             "↻ NUEVA PARTIDA 2VS2 (REINICIAR PTS)",
             new Color(0.55f, 0.24f, 0.18f, 0.96f), 13))
         {
@@ -247,7 +247,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 230f, box.y + 400f, 240f, 46f),
+            new Rect(box.x + 270f, box.y + 440f, 240f, 50f),
             "CERRAR / VOLVER",
             new Color(0.45f, 0.18f, 0.16f, 0.96f), 15))
         {
@@ -257,7 +257,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
 
     void DrawAllModesModal()
     {
-        var box = new Rect(640f - 350f, 360f - 250f, 700f, 500f);
+        var box = new Rect(960f - 410f, 540f - 300f, 820f, 600f);
         RealisticEnvironmentGenerator.DrawStyledPanel(
             box,
             "★ INICIO · LA GRAN CARRERA DE PUCARANI ★",
@@ -266,7 +266,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
             18);
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 48f, 300f, 46f),
+            new Rect(box.x + 40f, box.y + 48f, 360f, 50f),
             $"▶ CONTINUAR PARTIDA (NIVEL {PersistentGameManager.Instance.tournamentData.lastPlayedLevel})",
             new Color(0.18f, 0.58f, 0.28f, 0.96f), 13))
         {
@@ -274,7 +274,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 360f, box.y + 48f, 300f, 46f),
+            new Rect(box.x + 420f, box.y + 48f, 360f, 50f),
             "↻ NUEVA GRAN CARRERA (DESDE CERO)",
             new Color(0.62f, 0.28f, 0.16f, 0.96f), 13))
         {
@@ -284,7 +284,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 110f, 620f, 52f),
+            new Rect(box.x + 40f, box.y + 116f, 740f, 56f),
             "🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI  ·  MODO INDIVIDUAL (1J)",
             new Color(0.56f, 0.24f, 0.68f, 0.96f), 14))
         {
@@ -294,7 +294,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 172f, 620f, 52f),
+            new Rect(box.x + 40f, box.y + 184f, 740f, 56f),
             "🎉🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI  ·  2 JUGADORES (2 Cámaras)",
             new Color(0.16f, 0.44f, 0.76f, 0.96f), 14))
         {
@@ -304,7 +304,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 234f, 620f, 52f),
+            new Rect(box.x + 40f, box.y + 252f, 740f, 56f),
             "🛠  NIVEL 2: EL DESAFÍO DE LOS HUANCAS  ·  Exploración, Reparto y Taller",
             new Color(0.76f, 0.38f, 0.12f, 0.96f), 14))
         {
@@ -313,7 +313,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 296f, 620f, 52f),
+            new Rect(box.x + 40f, box.y + 320f, 740f, 56f),
             "⛰  NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS  ·  Circuito de Montaña Blender",
             new Color(0.16f, 0.54f, 0.26f, 0.96f), 14))
         {
@@ -323,7 +323,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 40f, box.y + 360f, 620f, 44f),
+            new Rect(box.x + 40f, box.y + 392f, 740f, 48f),
             "🏆 VER TABLA DE CLASIFICACIÓN GENERAL Y CEREMONIA",
             new Color(0.76f, 0.54f, 0.12f, 0.96f), 14))
         {
@@ -332,7 +332,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
-            new Rect(box.x + 230f, box.y + 426f, 240f, 46f),
+            new Rect(box.x + 290f, box.y + 490f, 240f, 50f),
             "CERRAR / VOLVER",
             new Color(0.45f, 0.18f, 0.16f, 0.96f), 15))
         {

@@ -270,22 +270,31 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     void ApplyFestiveNightAtmosphere()
     {
+        // Cielo y Post-procesamiento realista andino: atardecer dorado festivo en Pucarani
+        RealisticEnvironmentGenerator.ApplyRealisticSkyAndPostProcessing(
+            new Color(1f, 0.88f, 0.72f), // Sol dorado cálido
+            24f, -32f, 1.25f
+        );
+
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogDensity = 0.0032f;
-        RenderSettings.fogColor = new Color(0.10f, 0.05f, 0.20f, 1f);
+        RenderSettings.fogDensity = 0.0018f;
+        RenderSettings.fogColor = new Color(0.78f, 0.65f, 0.52f, 1f); // Tono cálido altiplánico
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.38f, 0.24f, 0.62f, 1f);
-        RenderSettings.ambientEquatorColor = new Color(0.62f, 0.36f, 0.48f, 1f);
-        RenderSettings.ambientGroundColor = new Color(0.25f, 0.16f, 0.30f, 1f);
+        RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.88f, 1f); // Azul cielo andino
+        RenderSettings.ambientEquatorColor = new Color(0.88f, 0.70f, 0.48f, 1f); // Horizonte dorado
+        RenderSettings.ambientGroundColor = new Color(0.42f, 0.35f, 0.25f, 1f); // Tierra altiplánica
 
         foreach (var l in FindObjectsByType<Light>())
         {
             if (l.type == LightType.Directional)
             {
-                l.color = new Color(0.92f, 0.78f, 1.0f);
-                l.intensity = 1.05f;
-                l.transform.rotation = Quaternion.Euler(32f, -30f, 0f);
+                l.color = new Color(1f, 0.90f, 0.75f);
+                l.intensity = 1.6f;
+                l.shadows = LightShadows.Soft;
+                l.shadowStrength = 0.75f;
+                l.transform.rotation = Quaternion.Euler(28f, -35f, 0f);
+                RenderSettings.sun = l;
             }
         }
     }
@@ -300,51 +309,44 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     }
 
     // =========================================================================================
-    // CONSTRUCCIÓN DEL ESCENARIO FESTIVO 3D: LA GRAN KERMÉS Y VERBENA DE PUCARANI
+    // CONSTRUCCIÓN DEL ESCENARIO FESTIVO 3D: LA GRAN FIESTA DE PUCARANI
     // =========================================================================================
     void BuildGranFiestaPlazaWorld()
     {
         if (worldRoot != null) Destroy(worldRoot.gameObject);
-        worldRoot = new GameObject("Mundo_Nivel3_Gran_Fiesta_Pucarani").transform;
+        worldRoot = new GameObject("Mundo_Nivel1_Gran_Fiesta_Pucarani").transform;
 
+        // 1. Suelo base de la Pampa Altiplánica con texturas PBR reales de tierra e ichu
         var pampaBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        pampaBase.name = "Recinto_Ferial_Nocturno";
+        pampaBase.name = "Pampa_Altiplanica_Pucarani";
         pampaBase.transform.SetParent(worldRoot, false);
         pampaBase.transform.position = new Vector3(0f, -0.25f, 0f);
-        pampaBase.transform.localScale = new Vector3(420f, 0.30f, 420f);
-        pampaBase.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader)
-        {
-            color = new Color(0.14f, 0.09f, 0.22f)
-        };
+        pampaBase.transform.localScale = new Vector3(480f, 0.30f, 480f);
+        pampaBase.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(40f, 40f));
 
+        // 2. Explanada y Plaza Principal de Pucarani con Empedrado Colonial y mapa de normales
         var plazaCobble = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        plazaCobble.name = "Explanada_Real_Kermes";
+        plazaCobble.name = "Plaza_Empedrado_Colonial_Pucarani";
         plazaCobble.transform.SetParent(worldRoot, false);
         plazaCobble.transform.position = new Vector3(0f, 0.02f, 4f);
         plazaCobble.transform.localScale = new Vector3(124f, 0.06f, 124f);
-        plazaCobble.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader)
-        {
-            color = new Color(0.24f, 0.16f, 0.34f)
-        };
+        plazaCobble.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(20f, 20f));
         Destroy(plazaCobble.GetComponent<Collider>());
 
-        // Tapiz Ceremonial de Aguayo Multicolor cruzando la Plaza hacia el Escenario Principal
-        Color[] aguayoStripes =
-        {
-            new Color(0.92f, 0.16f, 0.38f),
-            new Color(1.00f, 0.76f, 0.12f),
-            new Color(0.14f, 0.82f, 0.52f),
-            new Color(0.18f, 0.64f, 0.98f),
-            new Color(0.76f, 0.22f, 0.92f)
-        };
-        for (int s = -2; s <= 2; s++)
-        {
-            Color sc = aguayoStripes[Mathf.Abs(s + 2) % aguayoStripes.Length];
-            Part(worldRoot, PrimitiveType.Cube, "Alfombra_Aguayo_" + s,
-                new Vector3(s * 2.4f, 0.06f, 4f), new Vector3(2.1f, 0.03f, 92f), sc);
-        }
+        // 3. Horizonte Panorámico de la Cordillera Real (Illimani, Huayna Potosí y cerros altiplánicos)
+        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(worldRoot, 215f, 80f, 20);
 
-        // Mosaico Central de la Kermés
+        // 4. Tapiz Ceremonial de Aguayo Multicolor cruzando la Plaza hacia el Escenario Principal
+        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.92f, 0.18f, 0.32f), new Vector2(2f, 24f));
+        var tapiz = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        tapiz.name = "Alfombra_Aguayo_Ceremonial";
+        tapiz.transform.SetParent(worldRoot, false);
+        tapiz.transform.position = new Vector3(0f, 0.06f, 4f);
+        tapiz.transform.localScale = new Vector3(10.5f, 0.03f, 92f);
+        tapiz.GetComponent<Renderer>().sharedMaterial = aguayoMat;
+        Destroy(tapiz.GetComponent<Collider>());
+
+        // Mosaico Central de la Fiesta Patronal
         Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Dorado_Fiesta", new Vector3(0f, 0.07f, -4f), new Vector3(22f, 0.04f, 22f), new Color(0.98f, 0.76f, 0.16f));
         Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Magenta_Fiesta", new Vector3(0f, 0.09f, -4f), new Vector3(16f, 0.04f, 16f), new Color(0.82f, 0.16f, 0.48f));
         Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Turquesa_Fiesta", new Vector3(0f, 0.11f, -4f), new Vector3(10f, 0.04f, 10f), new Color(0.14f, 0.78f, 0.88f));
@@ -353,6 +355,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         arenaSolidRects.Clear();
 
         BuildMainFestivalStage();
+        BuildColonialAndeanChurch();
         BuildGiantFerrisWheelAndCarousel();
         BuildFestivePennantGarlands();
         BuildColonialFestivalPerimeter();
@@ -360,6 +363,95 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         BuildOptionalBicycleRack();
         BuildFestivalCrowdAndDancers();
         BuildFestivalCollectibles();
+    }
+
+    /// <summary>
+    /// Construye la imponente Iglesia Colonial Andina de Pucarani con campanarios gemelos,
+    /// campanas de bronce, muros de adobe encalado, portada de piedra y tejas coloniales.
+    /// </summary>
+    void BuildColonialAndeanChurch()
+    {
+        var churchRoot = new GameObject("Iglesia_Colonial_Pucarani").transform;
+        churchRoot.SetParent(worldRoot, false);
+        churchRoot.position = new Vector3(0f, 0f, -60f);
+
+        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.92f, 0.90f, 0.84f), new Vector2(4f, 3f));
+        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(3f, 3f));
+        var stoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.55f, 0.48f, 0.40f), new Vector2(2f, 2f));
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
+
+        // Nave Central de la Iglesia
+        var nave = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        nave.name = "Nave_Principal";
+        nave.transform.SetParent(churchRoot, false);
+        nave.transform.localPosition = new Vector3(0f, 6.5f, 0f);
+        nave.transform.localScale = new Vector3(20f, 13f, 8f);
+        nave.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        // Frontis Triangular Superior
+        var frontis = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        frontis.name = "Frontispicio";
+        frontis.transform.SetParent(churchRoot, false);
+        frontis.transform.localPosition = new Vector3(0f, 14.5f, 0f);
+        frontis.transform.localScale = new Vector3(16f, 3.5f, 7.5f);
+        frontis.GetComponent<Renderer>().sharedMaterial = adobeMat;
+        Destroy(frontis.GetComponent<Collider>());
+
+        // Campanario Izquierdo
+        var towerL = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        towerL.name = "Campanario_Izquierdo";
+        towerL.transform.SetParent(churchRoot, false);
+        towerL.transform.localPosition = new Vector3(-13.5f, 10f, 0f);
+        towerL.transform.localScale = new Vector3(7f, 20f, 8f);
+        towerL.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        var roofL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        roofL.name = "Cupula_Torre_Izq";
+        roofL.transform.SetParent(churchRoot, false);
+        roofL.transform.localPosition = new Vector3(-13.5f, 21.5f, 0f);
+        roofL.transform.localScale = new Vector3(7.5f, 3f, 7.5f);
+        roofL.GetComponent<Renderer>().sharedMaterial = roofMat;
+        Destroy(roofL.GetComponent<Collider>());
+
+        // Campanario Derecho
+        var towerR = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        towerR.name = "Campanario_Derecho";
+        towerR.transform.SetParent(churchRoot, false);
+        towerR.transform.localPosition = new Vector3(13.5f, 10f, 0f);
+        towerR.transform.localScale = new Vector3(7f, 20f, 8f);
+        towerR.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        var roofR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        roofR.name = "Cupula_Torre_Der";
+        roofR.transform.SetParent(churchRoot, false);
+        roofR.transform.localPosition = new Vector3(13.5f, 21.5f, 0f);
+        roofR.transform.localScale = new Vector3(7.5f, 3f, 7.5f);
+        roofR.GetComponent<Renderer>().sharedMaterial = roofMat;
+        Destroy(roofR.GetComponent<Collider>());
+
+        // Portada Barroca Mestiza tallada en piedra
+        var portal = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        portal.name = "Portada_Piedra";
+        portal.transform.SetParent(churchRoot, false);
+        portal.transform.localPosition = new Vector3(0f, 4.2f, 4.2f);
+        portal.transform.localScale = new Vector3(8.5f, 8.4f, 0.8f);
+        portal.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        // Portón Colonial de Madera Tallada
+        var door = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        door.name = "Porton_Madera";
+        door.transform.SetParent(churchRoot, false);
+        door.transform.localPosition = new Vector3(0f, 3.2f, 4.65f);
+        door.transform.localScale = new Vector3(4.8f, 6.4f, 0.4f);
+        door.GetComponent<Renderer>().sharedMaterial = woodMat;
+        Destroy(door.GetComponent<Collider>());
+
+        // Cruz de Piedra en la Cúspide
+        Part(churchRoot, PrimitiveType.Cube, "Cruz_Piedra_V", new Vector3(0f, 17.5f, 0f), new Vector3(0.55f, 3.2f, 0.55f), new Color(0.96f, 0.84f, 0.28f));
+        Part(churchRoot, PrimitiveType.Cube, "Cruz_Piedra_H", new Vector3(0f, 18.0f, 0f), new Vector3(2.2f, 0.55f, 0.55f), new Color(0.96f, 0.84f, 0.28f));
+
+        // Registrar colisión sólida de la iglesia en la plaza
+        RegisterPlazaObstacle(0f, -60f, 36f, 9f);
     }
 
     void RegisterPlazaObstacle(float centerX, float centerZ, float sizeX, float sizeZ)
@@ -619,17 +711,104 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             bRoot.SetParent(worldRoot, false);
             bRoot.position = d.pos;
 
-            // Plataforma de Arena 3D con portal luminoso
-            Part(bRoot, PrimitiveType.Cylinder, "Plataforma Arena", new Vector3(0f, 0.08f, 0f), new Vector3(13.5f, 0.08f, 13.5f), new Color(0.22f, 0.16f, 0.30f));
-            var ring = Part(bRoot, PrimitiveType.Cylinder, "Anillo Luminoso", new Vector3(0f, 0.14f, 0f), new Vector3(12.2f, 0.05f, 12.2f), d.col);
+            // Plataforma de Arena 3D con empedrado y anillo luminoso temático
+            var cobbleMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(3f, 3f));
+            var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(1f, 2f));
+            var aguayoRoofMat = RealisticEnvironmentGenerator.GetAguayoMaterial(d.col, new Vector2(2f, 2f));
 
-            Part(bRoot, PrimitiveType.Cylinder, "Pilar Portal Izq", new Vector3(-5.2f, 2.8f, -4.5f), new Vector3(0.42f, 2.8f, 0.42f), d.col);
-            Part(bRoot, PrimitiveType.Cylinder, "Pilar Portal Der", new Vector3(5.2f, 2.8f, -4.5f), new Vector3(0.42f, 2.8f, 0.42f), d.col);
-            Part(bRoot, PrimitiveType.Cube, "Dintel Portal", new Vector3(0f, 5.8f, -4.5f), new Vector3(11.4f, 0.7f, 0.7f), new Color(1f, 0.86f, 0.22f));
+            var plat = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            plat.name = "Plataforma Arena";
+            plat.transform.SetParent(bRoot, false);
+            plat.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+            plat.transform.localScale = new Vector3(13.5f, 0.08f, 13.5f);
+            plat.GetComponent<Renderer>().sharedMaterial = cobbleMat;
+            Destroy(plat.GetComponent<Collider>());
+
+            var ring = Part(bRoot, PrimitiveType.Cylinder, "Anillo Luminoso", new Vector3(0f, 0.12f, 0f), new Vector3(12.6f, 0.04f, 12.6f), d.col);
+
+            // Puesto de Feria Tradicional: 4 postes de madera rústica y mesa de artesanías
+            var postL1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            postL1.name = "Poste_Madera_Feria_1";
+            postL1.transform.SetParent(bRoot, false);
+            postL1.transform.localPosition = new Vector3(-4.8f, 2.6f, -4.2f);
+            postL1.transform.localScale = new Vector3(0.32f, 2.6f, 0.32f);
+            postL1.GetComponent<Renderer>().sharedMaterial = woodMat;
+            Destroy(postL1.GetComponent<Collider>());
+
+            var postR1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            postR1.name = "Poste_Madera_Feria_2";
+            postR1.transform.SetParent(bRoot, false);
+            postR1.transform.localPosition = new Vector3(4.8f, 2.6f, -4.2f);
+            postR1.transform.localScale = new Vector3(0.32f, 2.6f, 0.32f);
+            postR1.GetComponent<Renderer>().sharedMaterial = woodMat;
+            Destroy(postR1.GetComponent<Collider>());
+
+            // Mostrador artesanal de madera
+            var counter = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            counter.name = "Mostrador_Feria";
+            counter.transform.SetParent(bRoot, false);
+            counter.transform.localPosition = new Vector3(0f, 1.1f, -4.2f);
+            counter.transform.localScale = new Vector3(7.8f, 1.1f, 1.4f);
+            counter.GetComponent<Renderer>().sharedMaterial = woodMat;
+            Destroy(counter.GetComponent<Collider>());
+
+            // Toldo de Aguayo tejido tradicional
+            var awning = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            awning.name = "Toldo_Aguayo_Feria";
+            awning.transform.SetParent(bRoot, false);
+            awning.transform.localPosition = new Vector3(0f, 5.2f, -4.0f);
+            awning.transform.localScale = new Vector3(10.5f, 0.35f, 3.2f);
+            awning.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
+            awning.GetComponent<Renderer>().sharedMaterial = aguayoRoofMat;
+            Destroy(awning.GetComponent<Collider>());
+
+            // Linterna festiva cálida bajo el toldo
+            Part(bRoot, PrimitiveType.Sphere, "Luminaria_Puesto", new Vector3(0f, 4.4f, -4.0f), Vector3.one * 0.65f, new Color(1f, 0.88f, 0.40f));
+
+            // Utilería cultural 3D específica para cada uno de los 6 desafíos
+            if (d.id == 0) // El Sapo de la Suerte
+            {
+                Part(bRoot, PrimitiveType.Cube, "Cajon_Sapo", new Vector3(0f, 1.85f, -4.2f), new Vector3(2.2f, 0.4f, 1.2f), new Color(0.38f, 0.22f, 0.12f));
+                Part(bRoot, PrimitiveType.Sphere, "Sapo_Dorado_Cuerpo", new Vector3(0f, 2.2f, -4.2f), new Vector3(0.6f, 0.45f, 0.7f), new Color(1f, 0.85f, 0.22f));
+                Part(bRoot, PrimitiveType.Cube, "Boca_Sapo", new Vector3(0f, 2.28f, -3.9f), new Vector3(0.35f, 0.12f, 0.15f), new Color(0.12f, 0.10f, 0.08f));
+            }
+            else if (d.id == 1) // ¡Que Viva la Fiesta! (Ritmo / Caporales)
+            {
+                Part(bRoot, PrimitiveType.Cylinder, "Bombo_Leguero", new Vector3(0f, 1.95f, -4.2f), new Vector3(0.9f, 0.7f, 0.9f), new Color(0.55f, 0.35f, 0.20f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Parche_Bombo", new Vector3(0f, 1.95f, -3.8f), new Vector3(0.85f, 0.05f, 0.85f), new Color(0.92f, 0.88f, 0.78f), new Vector3(90f, 0f, 0f));
+            }
+            else if (d.id == 2) // El Desafío de los Aros
+            {
+                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_1", new Vector3(-1.2f, 1.95f, -4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.75f, 0.40f, 0.20f));
+                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_2", new Vector3(0f, 1.95f, -4.2f), new Vector3(0.25f, 0.75f, 0.25f), new Color(0.25f, 0.65f, 0.35f));
+                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_3", new Vector3(1.2f, 1.95f, -4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.85f, 0.55f, 0.25f));
+                Part(bRoot, PrimitiveType.Cylinder, "Aro_Dorado_Muestra", new Vector3(0f, 2.05f, -4.2f), new Vector3(0.6f, 0.04f, 0.6f), new Color(1f, 0.85f, 0.20f));
+            }
+            else if (d.id == 3) // El Eco de los Andes (Memoria / Zampoñas)
+            {
+                for (int zIdx = 0; zIdx < 4; zIdx++)
+                {
+                    float zx = -1.2f + zIdx * 0.8f;
+                    float zh = 0.5f + zIdx * 0.2f;
+                    Part(bRoot, PrimitiveType.Cylinder, "Siku_" + zIdx, new Vector3(zx, 1.7f + zh * 0.5f, -4.2f), new Vector3(0.12f, zh * 0.5f, 0.12f), new Color(0.92f, 0.78f, 0.45f));
+                }
+            }
+            else if (d.id == 4) // Las Antorchas Sagradas (Cooperativo)
+            {
+                Part(bRoot, PrimitiveType.Cylinder, "Pebetero_Piedra", new Vector3(0f, 1.8f, -4.2f), new Vector3(1.1f, 0.45f, 1.1f), new Color(0.45f, 0.42f, 0.38f));
+                Part(bRoot, PrimitiveType.Sphere, "Fuego_Sagrado", new Vector3(0f, 2.25f, -4.2f), new Vector3(0.65f, 0.85f, 0.65f), new Color(1f, 0.55f, 0.10f));
+            }
+            else if (d.id == 5) // La Prueba del Ekeko
+            {
+                Part(bRoot, PrimitiveType.Cube, "Altar_Ekeko", new Vector3(0f, 1.85f, -4.2f), new Vector3(1.8f, 0.4f, 1.1f), new Color(0.42f, 0.26f, 0.15f));
+                Part(bRoot, PrimitiveType.Sphere, "Bolsita_Cereal_1", new Vector3(-0.6f, 2.15f, -4.2f), Vector3.one * 0.28f, new Color(0.85f, 0.75f, 0.55f));
+                Part(bRoot, PrimitiveType.Sphere, "Bolsita_Cereal_2", new Vector3(0.6f, 2.15f, -4.2f), Vector3.one * 0.28f, new Color(0.88f, 0.35f, 0.25f));
+                Part(bRoot, PrimitiveType.Sphere, "Figura_Ekeko_Mini", new Vector3(0f, 2.25f, -4.2f), new Vector3(0.45f, 0.55f, 0.35f), new Color(0.95f, 0.82f, 0.25f));
+            }
 
             // Registrar pilares sólidos del portal y anfitrión en la plaza
-            RegisterPlazaObstacle(d.pos.x - 5.2f, d.pos.z - 4.5f, 1.1f, 1.1f);
-            RegisterPlazaObstacle(d.pos.x + 5.2f, d.pos.z - 4.5f, 1.1f, 1.1f);
+            RegisterPlazaObstacle(d.pos.x - 4.8f, d.pos.z - 4.2f, 1.1f, 1.1f);
+            RegisterPlazaObstacle(d.pos.x + 4.8f, d.pos.z - 4.2f, 1.1f, 1.1f);
             RegisterPlazaObstacle(d.pos.x, d.pos.z - 5.2f, 1.1f, 1.1f);
 
             CreateFestivalNpc(bRoot, d.npc, new Vector3(0f, 0.15f, -5.2f), 0f, d.col, new Color(1f, 0.88f, 0.32f), false);
@@ -697,9 +876,42 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         npc.localPosition = localPos;
         npc.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
-        Part(npc, PrimitiveType.Capsule, "Cuerpo Traje Tipico", new Vector3(0f, 1.05f, 0f), new Vector3(0.78f, 1.05f, 0.68f), ponchoCol);
-        Part(npc, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.35f, 0f), new Vector3(0.52f, 0.52f, 0.52f), new Color(0.76f, 0.52f, 0.36f));
-        Part(npc, PrimitiveType.Cylinder, "Sombrero Festivo", new Vector3(0f, 2.72f, 0f), new Vector3(0.75f, 0.12f, 0.75f), hatCol);
+        // Botas de cuero y pantalones
+        Part(npc, PrimitiveType.Cube, "Botas", new Vector3(0f, 0.20f, 0f), new Vector3(0.55f, 0.38f, 0.45f), new Color(0.24f, 0.16f, 0.10f));
+        Part(npc, PrimitiveType.Cylinder, "Piernas", new Vector3(0f, 0.65f, 0f), new Vector3(0.42f, 0.50f, 0.32f), new Color(0.18f, 0.16f, 0.14f));
+
+        // Poncho Andino con tejido de aguayo
+        var poncho = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        poncho.name = "Poncho_Andino_NPC";
+        poncho.transform.SetParent(npc, false);
+        poncho.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+        poncho.transform.localScale = new Vector3(0.98f, 0.92f, 0.64f);
+        poncho.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetAguayoMaterial(ponchoCol, new Vector2(1f, 1f));
+        Destroy(poncho.GetComponent<Collider>());
+
+        // Cabeza con piel andina cálida
+        Color skinCol = new Color(0.76f, 0.52f, 0.36f);
+        Part(npc, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.15f, 0f), Vector3.one * 0.46f, skinCol);
+
+        // Sombrero tradicional andino / Bombín paceño
+        Part(npc, PrimitiveType.Cylinder, "Ala_Sombrero", new Vector3(0f, 2.38f, 0f), new Vector3(0.78f, 0.08f, 0.78f), hatCol);
+        Part(npc, PrimitiveType.Cylinder, "Copa_Sombrero", new Vector3(0f, 2.56f, 0f), new Vector3(0.52f, 0.28f, 0.52f), hatCol);
+
+        // Instrumento musical tradicional para los integrantes de la comparsa
+        if (isMusician)
+        {
+            // Zampoña andina de caña de bambú
+            Part(npc, PrimitiveType.Cube, "Zamponea_Andina", new Vector3(0.14f, 1.45f, 0.36f), new Vector3(0.38f, 0.52f, 0.08f), new Color(0.88f, 0.72f, 0.38f));
+            Part(npc, PrimitiveType.Cube, "Hilo_Aguayo_Zamponea", new Vector3(0.14f, 1.50f, 0.38f), new Vector3(0.40f, 0.08f, 0.10f), new Color(0.95f, 0.22f, 0.25f));
+        }
+
+        // Si es Padre Justino: vestimenta sacerdotal con estola litúrgica morada y cruz pectoral dorada
+        if (name.Contains("Padre Justino"))
+        {
+            Part(npc, PrimitiveType.Cube, "Estola_Liturgica", new Vector3(0f, 1.25f, 0.33f), new Vector3(0.32f, 0.92f, 0.06f), new Color(0.52f, 0.12f, 0.65f));
+            Part(npc, PrimitiveType.Cube, "Cruz_Pectoral_V", new Vector3(0f, 1.15f, 0.37f), new Vector3(0.06f, 0.26f, 0.04f), new Color(1f, 0.85f, 0.18f));
+            Part(npc, PrimitiveType.Cube, "Cruz_Pectoral_H", new Vector3(0f, 1.22f, 0.37f), new Vector3(0.20f, 0.06f, 0.04f), new Color(1f, 0.85f, 0.18f));
+        }
 
         townspeople.Add(new AnimatedTownsperson
         {
@@ -826,6 +1038,15 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(fp.visualModel, accent);
             RealisticEnvironmentGenerator.NormalizeCharacterHeight(fp.visualModel, 2.35f);
 
+            // Chullo andino tradicional añadido sobre la cabeza del personaje 3D
+            var chullo = new GameObject("Chullo_Andino_Festivo").transform;
+            chullo.SetParent(fp.visualModel, false);
+            chullo.localPosition = new Vector3(0f, 2.42f, 0f);
+            Part(chullo, PrimitiveType.Cylinder, "Base_Chullo", Vector3.zero, new Vector3(0.52f, 0.22f, 0.52f), accent);
+            Part(chullo, PrimitiveType.Sphere, "Pompon_Chullo", new Vector3(0f, 0.22f, 0f), Vector3.one * 0.24f, new Color(1f, 0.88f, 0.25f));
+            Part(chullo, PrimitiveType.Cube, "Orejera_Izq", new Vector3(-0.25f, -0.15f, 0f), new Vector3(0.12f, 0.28f, 0.24f), accent);
+            Part(chullo, PrimitiveType.Cube, "Orejera_Der", new Vector3(0.25f, -0.15f, 0f), new Vector3(0.12f, 0.28f, 0.24f), accent);
+
             if (sharedWalkClip != null)
             {
                 var animator = fp.visualModel.GetComponent<Animator>();
@@ -843,11 +1064,51 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         }
         else
         {
-            var fallback = new GameObject("Avatar_Festivo").transform;
-            fallback.SetParent(root, false);
-            Part(fallback, PrimitiveType.Capsule, "Torso", new Vector3(0f, 1.1f, 0f), new Vector3(0.75f, 1.1f, 0.65f), accent);
-            Part(fallback, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.4f, 0f), Vector3.one * 0.52f, new Color(0.76f, 0.52f, 0.36f));
-            fp.visualModel = fallback;
+            // Modelo humanoide estilizado 3D con vestimenta tradicional andina (poncho de aguayo y chullo)
+            var avatar = new GameObject("Avatar_Andino_Estilizado_" + compName).transform;
+            avatar.SetParent(root, false);
+
+            var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(accent, new Vector2(1f, 1f));
+            var skinCol = new Color(0.78f, 0.54f, 0.38f);
+            var pantsCol = new Color(0.16f, 0.14f, 0.12f);
+            var bootsCol = new Color(0.28f, 0.18f, 0.10f);
+
+            // Botas de cuero
+            Part(avatar, PrimitiveType.Cube, "Bota_Izq", new Vector3(-0.22f, 0.18f, 0.04f), new Vector3(0.22f, 0.35f, 0.38f), bootsCol);
+            Part(avatar, PrimitiveType.Cube, "Bota_Der", new Vector3(0.22f, 0.18f, 0.04f), new Vector3(0.22f, 0.35f, 0.38f), bootsCol);
+
+            // Pantalones de lana
+            Part(avatar, PrimitiveType.Cylinder, "Pierna_Izq", new Vector3(-0.22f, 0.65f, 0f), new Vector3(0.20f, 0.45f, 0.20f), pantsCol);
+            Part(avatar, PrimitiveType.Cylinder, "Pierna_Der", new Vector3(0.22f, 0.65f, 0f), new Vector3(0.20f, 0.45f, 0.20f), pantsCol);
+
+            // Poncho Andino con tejido de aguayo
+            var poncho = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            poncho.name = "Poncho_Andino";
+            poncho.transform.SetParent(avatar, false);
+            poncho.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+            poncho.transform.localScale = new Vector3(1.10f, 0.95f, 0.72f);
+            poncho.GetComponent<Renderer>().sharedMaterial = aguayoMat;
+            Destroy(poncho.GetComponent<Collider>());
+
+            // Franja ceremonial cruzada
+            Part(avatar, PrimitiveType.Cube, "Franja_Aguayo", new Vector3(0f, 1.48f, 0f), new Vector3(1.14f, 0.18f, 0.76f), new Color(1f, 0.84f, 0.18f));
+
+            // Brazos y manos
+            Part(avatar, PrimitiveType.Cylinder, "Brazo_Izq", new Vector3(-0.62f, 1.35f, 0f), new Vector3(0.16f, 0.42f, 0.16f), accent, new Vector3(0f, 0f, 15f));
+            Part(avatar, PrimitiveType.Cylinder, "Brazo_Der", new Vector3(0.62f, 1.35f, 0f), new Vector3(0.16f, 0.42f, 0.16f), accent, new Vector3(0f, 0f, -15f));
+            Part(avatar, PrimitiveType.Sphere, "Mano_Izq", new Vector3(-0.72f, 0.88f, 0f), Vector3.one * 0.18f, skinCol);
+            Part(avatar, PrimitiveType.Sphere, "Mano_Der", new Vector3(0.72f, 0.88f, 0f), Vector3.one * 0.18f, skinCol);
+
+            // Cabeza y rostro
+            Part(avatar, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.22f, 0f), Vector3.one * 0.46f, skinCol);
+
+            // Chullo Andino tejido con orejeras y pompón
+            Part(avatar, PrimitiveType.Cylinder, "Cuerpo_Chullo", new Vector3(0f, 2.44f, 0f), new Vector3(0.50f, 0.20f, 0.50f), accent);
+            Part(avatar, PrimitiveType.Sphere, "Pompon_Chullo", new Vector3(0f, 2.68f, 0f), Vector3.one * 0.22f, new Color(1f, 0.88f, 0.25f));
+            Part(avatar, PrimitiveType.Cube, "Orejera_Izq", new Vector3(-0.24f, 2.30f, 0f), new Vector3(0.10f, 0.24f, 0.20f), accent);
+            Part(avatar, PrimitiveType.Cube, "Orejera_Der", new Vector3(0.24f, 2.30f, 0f), new Vector3(0.10f, 0.24f, 0.20f), accent);
+
+            fp.visualModel = avatar;
         }
 
         // Corona Dorada sobre la cabeza (visible cuando el jugador porta la Corona Real en el Minijuego Final)
@@ -2440,7 +2701,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         }
         else
         {
-            DrawLevel3ObjectiveBanner(VirtualW);
+            DrawLevel1ObjectiveBanner(VirtualW);
             DrawNearbyBoothPrompt(VirtualW, VirtualH);
         }
 
@@ -2530,7 +2791,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             ? (teamIdx == 0 ? $"EQUIPO 1: {ps.playerName.ToUpperInvariant()} + LUCÍA" : $"EQUIPO 2: {ps.playerName.ToUpperInvariant()} + MATEO")
             : $"{ps.playerName.ToUpperInvariant()} ({ps.currentRank}° LUGAR GENERAL)";
 
-        RealisticEnvironmentGenerator.DrawStyledPanel(box, header, borderCol, new Color(0.10f, 0.06f, 0.14f, 0.92f), 11);
+        RealisticEnvironmentGenerator.DrawStyledCard(box, header, borderCol, new Color(0.08f, 0.10f, 0.15f, 0.88f), 11);
 
         int completedCount = 0;
         for (int i = 0; i < booths.Count; i++)
@@ -2538,17 +2799,17 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             if (teamIdx == 0 ? booths[i].completedByP1 : booths[i].completedByP2) completedCount++;
         }
 
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 28f, box.width - 20f, 18f),
-            $"ARENAS 3D: {completedCount}/6  |  MEDALLAS: 🥇{ps.goldMedals} 🥈{ps.silverMedals} 🥉{ps.bronzeMedals}", 10, TextAnchor.MiddleLeft, Color.white);
+        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 26f, box.width - 20f, 18f),
+            $"DESAFÍOS ANDINOS: {completedCount}/6  |  MEDALLAS: 🥇{ps.goldMedals} 🥈{ps.silverMedals} 🥉{ps.bronzeMedals}", 10, TextAnchor.MiddleLeft, Color.white);
 
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 48f, box.width - 20f, 18f),
-            $"PTS NIVEL 3: {ps.levelScores[2]} PTS  |  ACUMULADO 3 NIVELES: {ps.totalScore} PTS", 10, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
+        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 46f, box.width - 20f, 18f),
+            $"PTS NIVEL 1: {ps.levelScores[0]} PTS  |  ACUMULADO 3 NIVELES: {ps.totalScore} PTS", 10, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
 
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 68f, box.width - 20f, 18f),
-            $"N1 (Calvario): {ps.levelScores[0]}  |  N2 (Recolección): {ps.levelScores[1]}  |  N3 (Fiesta): {ps.levelScores[2]}", 10, TextAnchor.MiddleLeft, new Color(0.75f, 0.92f, 1f));
+        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 66f, box.width - 20f, 18f),
+            $"N1 (Fiesta): {ps.levelScores[0]}  |  N2 (Desafío): {ps.levelScores[1]}  |  N3 (Carrera): {ps.levelScores[2]}", 10, TextAnchor.MiddleLeft, new Color(0.75f, 0.92f, 1f));
     }
 
-    void DrawLevel3ObjectiveBanner(float vw)
+    void DrawLevel1ObjectiveBanner(float vw)
     {
         int p1Done = 0, p2Done = 0;
         for (int i = 0; i < booths.Count; i++)
@@ -2556,13 +2817,13 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             if (booths[i].completedByP1) p1Done++;
             if (booths[i].completedByP2) p2Done++;
         }
-        Rect objBox = new Rect(vw * 0.5f - 310f, 110f, 620f, 52f);
+        Rect objBox = new Rect(vw * 0.5f - 320f, 110f, 640f, 52f);
         RealisticEnvironmentGenerator.DrawStyledPanel(objBox,
-            "🎯 OBJETIVO DEL NIVEL 3: LA GRAN FIESTA DE PUCARANI",
-            new Color(1f, 0.82f, 0.22f, 0.95f), new Color(0.08f, 0.04f, 0.14f, 0.90f), 11);
+            "🎯 OBJETIVO DEL NIVEL 1: LA GRAN FIESTA DE PUCARANI",
+            new Color(1f, 0.82f, 0.22f, 0.95f), new Color(0.08f, 0.10f, 0.15f, 0.88f), 11);
         RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(objBox.x + 10f, objBox.y + 24f, objBox.width - 20f, 24f),
-            $"Supera las 6 Arenas 3D (J1: {p1Done}/6 | J2: {p2Done}/6), suma más puntos que tu rival y sube al Escenario del Padre Justino (Norte).",
-            10, TextAnchor.MiddleCenter, new Color(0.95f, 0.95f, 0.85f));
+            $"Supera los 6 Desafíos Tradicionales (J1: {p1Done}/6 | J2: {p2Done}/6), suma puntos y recibe la bendición del Padre Justino (Escenario Norte) para avanzar al Taller (Nivel 2).",
+            10, TextAnchor.MiddleCenter, new Color(0.95f, 0.95f, 0.88f));
     }
 
     void DrawPerCameraFiestaQuestion(FestivalParticipant fp, float vw, float vh)

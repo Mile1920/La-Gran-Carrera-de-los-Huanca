@@ -967,13 +967,30 @@ public class PersistentGameManager : MonoBehaviour
         }
     }
 
-    private void DrawBox(Rect r, Color bg, Color border, float borderThickness = 2f)
+    private void DrawBox(Rect r, Color bg, Color border, float borderThickness = 1.2f)
     {
         EnsureTextures();
-        GUI.color = border;
-        GUI.DrawTexture(r, solidTex);
+        // Sombra exterior suave moderna
+        if (borderThickness > 0.4f)
+        {
+            GUI.color = new Color(0f, 0f, 0f, 0.40f);
+            GUI.DrawTexture(new Rect(r.x + 2f, r.y + 3f, r.width, r.height), solidTex);
+        }
+
+        // Fondo traslúcido
         GUI.color = bg;
-        GUI.DrawTexture(new Rect(r.x + borderThickness, r.y + borderThickness, r.width - borderThickness * 2f, r.height - borderThickness * 2f), solidTex);
+        GUI.DrawTexture(r, solidTex);
+
+        // Borde fino estilizado
+        if (borderThickness > 0f && border.a > 0.01f)
+        {
+            GUI.color = border;
+            float b = borderThickness;
+            GUI.DrawTexture(new Rect(r.x, r.y, r.width, b), solidTex);
+            GUI.DrawTexture(new Rect(r.x, r.yMax - b, r.width, b), solidTex);
+            GUI.DrawTexture(new Rect(r.x, r.y, b, r.height), solidTex);
+            GUI.DrawTexture(new Rect(r.xMax - b, r.y, b, r.height), solidTex);
+        }
         GUI.color = Color.white;
     }
 
@@ -1026,71 +1043,87 @@ public class PersistentGameManager : MonoBehaviour
 
     private void DrawActivityResultModal(float s)
     {
-        float mw = Mathf.Min(Screen.width * 0.92f, 720f * s);
-        float mh = Mathf.Min(Screen.height * 0.88f, 470f * s);
+        // Fondo oscurecido semi-transparente para centrar atención en el modal
+        GUI.color = new Color(0f, 0f, 0f, 0.52f);
+        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), solidTex);
+        GUI.color = Color.white;
+
+        float mw = Mathf.Min(Screen.width * 0.82f, 660f * s);
+        float mh = Mathf.Min(Screen.height * 0.82f, 430f * s);
         Rect mr = new Rect((Screen.width - mw) * 0.5f, (Screen.height - mh) * 0.5f, mw, mh);
 
-        DrawBox(mr, new Color(0.07f, 0.05f, 0.03f, 0.97f), new Color(0.96f, 0.76f, 0.22f, 1f), 3f);
+        // Tarjeta moderna traslúcida con borde dorado sutil
+        DrawBox(mr, new Color(0.08f, 0.10f, 0.15f, 0.94f), new Color(0.96f, 0.78f, 0.28f, 0.75f), 1.2f);
+
+        // Listón de aguayo multicolor festivo en el borde superior
+        float stripeW = mr.width / 5f;
+        Color[] ribbonCols = { new Color(0.92f, 0.22f, 0.35f), new Color(0.96f, 0.78f, 0.16f), new Color(0.18f, 0.82f, 0.48f), new Color(0.16f, 0.68f, 0.95f), new Color(0.72f, 0.25f, 0.88f) };
+        for (int i = 0; i < 5; i++)
+        {
+            GUI.color = ribbonCols[i];
+            GUI.DrawTexture(new Rect(mr.x + i * stripeW, mr.y, stripeW, 3f * s), solidTex);
+        }
+        GUI.color = Color.white;
 
         GUIStyle titleSt = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
             fontStyle = FontStyle.Bold,
             wordWrap = true,
-            fontSize = Mathf.RoundToInt(16 * s)
+            fontSize = Mathf.RoundToInt(15 * s)
         };
-        titleSt.normal.textColor = new Color(1f, 0.86f, 0.28f);
+        titleSt.normal.textColor = new Color(1f, 0.90f, 0.45f);
 
         GUIStyle subSt = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
-            fontStyle = FontStyle.Bold,
-            fontSize = Mathf.RoundToInt(12 * s)
+            fontStyle = FontStyle.Normal,
+            fontSize = Mathf.RoundToInt(11 * s)
         };
-        subSt.normal.textColor = new Color(0.88f, 0.84f, 0.74f);
+        subSt.normal.textColor = new Color(0.78f, 0.82f, 0.90f);
 
         string modLabel = currentActivityResult.modality == MinigameModality.CooperacionTemporal
-            ? "MODALIDAD B: COOPERACIÓN TEMPORAL (Recompensa por Contribución Individual)"
+            ? "MODALIDAD: COOPERACIÓN TEMPORAL (Puntos por Contribución)"
             : (currentActivityResult.modality == MinigameModality.CompetenciaPostCooperacion
-                ? "MODALIDAD C: COMPETENCIA INDIVIDUAL POST-ACTIVIDAD"
-                : "MODALIDAD A: COMPETENCIA INDIVIDUAL ENTRE RIVALES");
+                ? "MODALIDAD: COMPETENCIA TRAS ACTIVIDAD CONJUNTA"
+                : "MODALIDAD: COMPETENCIA INDIVIDUAL EN SIMULTÁNEO");
 
-        GUI.Label(new Rect(mr.x + 16f, mr.y + 8f * s, mr.width - 32f, 40f * s), "RESULTADO DE LA ACTIVIDAD: " + currentActivityResult.activityTitle.ToUpperInvariant(), titleSt);
-        GUI.Label(new Rect(mr.x + 16f, mr.y + 48f * s, mr.width - 32f, 22f * s), modLabel, subSt);
+        GUI.Label(new Rect(mr.x + 16f, mr.y + 10f * s, mr.width - 32f, 26f * s), "★ " + currentActivityResult.activityTitle.ToUpperInvariant() + " ★", titleSt);
+        GUI.Label(new Rect(mr.x + 16f, mr.y + 36f * s, mr.width - 32f, 18f * s), modLabel, subSt);
 
         // Tabla comparativa Jugador 1 vs Jugador 2
         PlayerScore p1 = GetPlayer(0);
         PlayerScore p2 = GetPlayer(1);
 
-        float tableY = mr.y + 74f * s;
-        float colW = (mr.width - 48f) / 3f;
-        float rowH = 34f * s;
+        float tableY = mr.y + 58f * s;
+        float colW = (mr.width - 36f) / 3f;
+        float rowH = 30f * s;
 
-        DrawTableRow(mr.x + 24f, tableY, colW, rowH, "CRITERIO EVALUADO", p1.playerName.ToUpperInvariant() + " (J1)", p2.playerName.ToUpperInvariant() + " (J2)", true, s);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 1f, colW, rowH, "Puntuación Base", $"{currentActivityResult.p1ScoreEarned} pts", $"{currentActivityResult.p2ScoreEarned} pts", false, s);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 2f, colW, rowH, "Tiempo Registrado", $"{currentActivityResult.p1TimeSeconds:0.0} s", $"{currentActivityResult.p2TimeSeconds:0.0} s", false, s);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 3f, colW, rowH, "Objetos / Metas Conseguidas", $"{currentActivityResult.p1ItemsCount}", $"{currentActivityResult.p2ItemsCount}", false, s);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 4f, colW, rowH, "Bonificaciones de Habilidad", $"+{currentActivityResult.p1BonusPoints} pts", $"+{currentActivityResult.p2BonusPoints} pts", false, s);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 5f, colW, rowH, "Penalizaciones / Errores", $"-{currentActivityResult.p1Penalties} pts", $"-{currentActivityResult.p2Penalties} pts", false, s);
+        DrawTableRow(mr.x + 18f, tableY, colW, rowH, "CRITERIO", p1.playerName.ToUpperInvariant() + " (J1)", p2.playerName.ToUpperInvariant() + " (J2)", true, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 1f, colW, rowH, "Puntuación Base", $"{currentActivityResult.p1ScoreEarned} pts", $"{currentActivityResult.p2ScoreEarned} pts", false, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 2f, colW, rowH, "Tiempo Registrado", $"{currentActivityResult.p1TimeSeconds:0.0} s", $"{currentActivityResult.p2TimeSeconds:0.0} s", false, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 3f, colW, rowH, "Metas / Aciertos", $"{currentActivityResult.p1ItemsCount}", $"{currentActivityResult.p2ItemsCount}", false, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 4f, colW, rowH, "Bonificaciones", $"+{currentActivityResult.p1BonusPoints} pts", $"+{currentActivityResult.p2BonusPoints} pts", false, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 5f, colW, rowH, "Penalizaciones", $"-{currentActivityResult.p1Penalties} pts", $"-{currentActivityResult.p2Penalties} pts", false, s);
 
         int p1Net = Mathf.Max(0, currentActivityResult.p1ScoreEarned + currentActivityResult.p1BonusPoints - currentActivityResult.p1Penalties);
         int p2Net = Mathf.Max(0, currentActivityResult.p2ScoreEarned + currentActivityResult.p2BonusPoints - currentActivityResult.p2Penalties);
-        DrawTableRow(mr.x + 24f, tableY + rowH * 6f, colW, rowH, "TOTAL INCORPORADO AL MARCADOR", $"+{p1Net} PTS (Total: {p1.totalScore})", $"+{p2Net} PTS (Total: {p2.totalScore})", true, s);
+        DrawTableRow(mr.x + 18f, tableY + rowH * 6f, colW, rowH, "TOTAL AGREGADO", $"+{p1Net} PTS ({p1.totalScore})", $"+{p2Net} PTS ({p2.totalScore})", true, s);
 
-        Rect winBox = new Rect(mr.x + 24f, tableY + rowH * 7.25f, mr.width - 48f, 48f * s);
-        DrawBox(winBox, new Color(0.18f, 0.12f, 0.04f, 0.95f), new Color(1f, 0.84f, 0.25f, 1f), 2f);
+        Rect winBox = new Rect(mr.x + 18f, tableY + rowH * 7.15f, mr.width - 36f, 38f * s);
+        DrawBox(winBox, new Color(0.08f, 0.22f, 0.14f, 0.90f), new Color(0.35f, 0.95f, 0.55f, 0.75f), 1f);
         GUIStyle winSt = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
             fontStyle = FontStyle.Bold,
-            fontSize = Mathf.RoundToInt(15 * s)
+            fontSize = Mathf.RoundToInt(13 * s)
         };
-        winSt.normal.textColor = new Color(0.45f, 1f, 0.58f);
+        winSt.normal.textColor = new Color(0.55f, 1f, 0.68f);
         string note = string.IsNullOrEmpty(currentActivityResult.summaryNote) ? "" : " · " + currentActivityResult.summaryNote;
         GUI.Label(winBox, $"🏆 GANADOR DE LA ACTIVIDAD: {currentActivityResult.winnerName.ToUpperInvariant()}{note}", winSt);
 
-        Rect closeBtn = new Rect(mr.x + (mr.width - 260f * s) * 0.5f, mr.yMax - 52f * s, 260f * s, 38f * s);
-        if (GUI.Button(closeBtn, "CONTINUAR LA COMPETENCIA"))
+        Rect closeBtn = new Rect(mr.x + (mr.width - 240f * s) * 0.5f, mr.yMax - 44f * s, 240f * s, 32f * s);
+        if (RealisticEnvironmentGenerator.DrawStyledButton(closeBtn, "CONTINUAR LA COMPETENCIA", new Color(0.22f, 0.58f, 0.38f, 0.96f), Mathf.RoundToInt(12 * s)))
         {
             showActivityResultModal = false;
             AndeanAudioSystem.Instance?.PlayMenuClick();
@@ -1099,24 +1132,31 @@ public class PersistentGameManager : MonoBehaviour
 
     private void DrawTableRow(float x, float y, float colW, float rowH, string c1, string c2, string c3, bool header, float s)
     {
-        Color bg = header ? new Color(0.24f, 0.14f, 0.05f, 0.95f) : new Color(0.12f, 0.09f, 0.06f, 0.90f);
-        Color brd = header ? new Color(0.95f, 0.74f, 0.22f, 0.9f) : new Color(0.45f, 0.35f, 0.22f, 0.65f);
+        Color bg = header ? new Color(0.16f, 0.20f, 0.28f, 0.92f) : new Color(0.10f, 0.12f, 0.17f, 0.70f);
+        Color brd = header ? new Color(0.95f, 0.78f, 0.30f, 0.60f) : new Color(1f, 1f, 1f, 0.08f);
 
-        DrawBox(new Rect(x, y, colW, rowH), bg, brd, 1f);
-        DrawBox(new Rect(x + colW, y, colW, rowH), bg, brd, 1f);
-        DrawBox(new Rect(x + colW * 2f, y, colW, rowH), bg, brd, 1f);
+        // Fila continua limpia sin cuadrícula agresiva
+        DrawBox(new Rect(x, y, colW * 3f, rowH), bg, brd, 1f);
 
-        GUIStyle st = new GUIStyle(GUI.skin.label)
+        GUIStyle stLeft = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleLeft,
+            fontStyle = header ? FontStyle.Bold : FontStyle.Normal,
+            fontSize = Mathf.RoundToInt((header ? 12 : 11) * s)
+        };
+        stLeft.normal.textColor = header ? new Color(1f, 0.88f, 0.45f) : new Color(0.92f, 0.92f, 0.94f);
+
+        GUIStyle stCenter = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
             fontStyle = header ? FontStyle.Bold : FontStyle.Normal,
-            fontSize = Mathf.RoundToInt((header ? 13 : 12) * s)
+            fontSize = Mathf.RoundToInt((header ? 12 : 11) * s)
         };
-        st.normal.textColor = header ? new Color(1f, 0.90f, 0.45f) : Color.white;
+        stCenter.normal.textColor = header ? new Color(1f, 0.88f, 0.45f) : Color.white;
 
-        GUI.Label(new Rect(x + 4f, y, colW - 8f, rowH), c1, st);
-        GUI.Label(new Rect(x + colW + 4f, y, colW - 8f, rowH), c2, st);
-        GUI.Label(new Rect(x + colW * 2f + 4f, y, colW - 8f, rowH), c3, st);
+        GUI.Label(new Rect(x + 12f * s, y, colW - 14f * s, rowH), c1, stLeft);
+        GUI.Label(new Rect(x + colW, y, colW, rowH), c2, stCenter);
+        GUI.Label(new Rect(x + colW * 2f, y, colW, rowH), c3, stCenter);
     }
 
     private void DrawLevelPodiumModal(float s)
