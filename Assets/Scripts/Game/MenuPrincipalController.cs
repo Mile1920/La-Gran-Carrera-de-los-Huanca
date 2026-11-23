@@ -141,11 +141,13 @@ public sealed class MenuPrincipalController : MonoBehaviour
         if (lastLvl == 2)
             SceneManager.LoadScene("Nivel2_Recoleccion");
         else if (lastLvl == 3)
-            SceneManager.LoadScene("Nivel 3");
-        else
         {
             FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
             SceneManager.LoadScene("Mapa_Jugable");
+        }
+        else
+        {
+            SceneManager.LoadScene("Nivel 3");
         }
     }
 
@@ -196,18 +198,17 @@ public sealed class MenuPrincipalController : MonoBehaviour
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 82f, 620f, 60f),
-            "⛰  NIVEL 1: EL DESAFÍO DEL CALVARIO (2J / 2vs2)\nMapa Real de Blender + Orientación, Equilibrio, Resistencia, Viento y El Paso de los Dos Rivales",
-            new Color(0.16f, 0.46f, 0.78f, 0.96f), 13))
+            "🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI (2J / 2vs2)\nFeria y Kermés Andina, Padre Justino, Juegos Tradicionales de Puntería, Ritmo y Memoria",
+            new Color(0.56f, 0.24f, 0.68f, 0.96f), 13))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
             PersistentGameManager.Instance.Set2v2TeamMode(true);
-            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
-            SceneManager.LoadScene("Mapa_Jugable");
+            SceneManager.LoadScene("Nivel 3");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 154f, 620f, 60f),
-            "★  NIVEL 2: EL REPARTO Y LA GRAN RECOLECCIÓN (2J / 2vs2)\nExploración Extensa de Pucarani, Productos Tradicionales, Inventarios, Taller y Feria",
+            "🛠  NIVEL 2: EL DESAFÍO DE LOS HUANCAS (2J / 2vs2)\nExploración Extensa de Pucarani, Preparación de Bicicletas, Repartos y Taller de Don Braulio",
             new Color(0.76f, 0.38f, 0.12f, 0.96f), 13))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
@@ -217,12 +218,13 @@ public sealed class MenuPrincipalController : MonoBehaviour
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 226f, 620f, 60f),
-            "🎉  NIVEL 3: LA GRAN FIESTA DE PUCARANI (2J / 2vs2 · 4 Participantes)\nSapo de la Suerte, ¡Que Viva la Fiesta!, Aros, Eco de los Andes, Comparsa y Padre Justino",
-            new Color(0.56f, 0.24f, 0.68f, 0.96f), 13))
+            "⛰  NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS (2J / 2vs2)\nGran Duelo Final de Ciclismo Andino en el Circuito Real de Montaña de Blender",
+            new Color(0.16f, 0.46f, 0.78f, 0.96f), 13))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
             PersistentGameManager.Instance.Set2v2TeamMode(true);
-            SceneManager.LoadScene("Nivel 3");
+            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
+            SceneManager.LoadScene("Mapa_Jugable");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
@@ -241,8 +243,7 @@ public sealed class MenuPrincipalController : MonoBehaviour
         {
             PersistentGameManager.Instance.StartNewTournament();
             PersistentGameManager.Instance.Set2v2TeamMode(true);
-            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
-            SceneManager.LoadScene("Mapa_Jugable");
+            SceneManager.LoadScene("Nivel 3");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
@@ -279,35 +280,32 @@ public sealed class MenuPrincipalController : MonoBehaviour
         {
             PersistentGameManager.Instance.StartNewTournament();
             PersistentGameManager.Instance.Set2v2TeamMode(false);
-            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
-            SceneManager.LoadScene("Mapa_Jugable");
+            SceneManager.LoadScene("Nivel 3");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 110f, 620f, 52f),
-            "⛰  NIVEL 1: EL DESAFÍO DEL CALVARIO  ·  MODO INDIVIDUAL (1J)",
-            new Color(0.16f, 0.54f, 0.26f, 0.96f), 14))
+            "🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI  ·  MODO INDIVIDUAL (1J)",
+            new Color(0.56f, 0.24f, 0.68f, 0.96f), 14))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
             PersistentGameManager.Instance.Set2v2TeamMode(false);
-            FirstBikeLevel.LaunchWithMode(twoPlayers: false, stageIndex: 0);
-            SceneManager.LoadScene("Mapa_Jugable");
+            SceneManager.LoadScene("Nivel 3");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 172f, 620f, 52f),
-            "⛰⛰  NIVEL 1: EL DESAFÍO DEL CALVARIO  ·  2 JUGADORES (Pantalla Partida)",
+            "🎉🎉  NIVEL 1: LA GRAN FIESTA DE PUCARANI  ·  2 JUGADORES (2 Cámaras)",
             new Color(0.16f, 0.44f, 0.76f, 0.96f), 14))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
-            PersistentGameManager.Instance.Set2v2TeamMode(false);
-            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
-            SceneManager.LoadScene("Mapa_Jugable");
+            PersistentGameManager.Instance.Set2v2TeamMode(true);
+            SceneManager.LoadScene("Nivel 3");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 234f, 620f, 52f),
-            "★  NIVEL 2: EL REPARTO Y LA GRAN RECOLECCIÓN  ·  Exploración de Pucarani",
+            "🛠  NIVEL 2: EL DESAFÍO DE LOS HUANCAS  ·  Exploración, Reparto y Taller",
             new Color(0.76f, 0.38f, 0.12f, 0.96f), 14))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
@@ -316,11 +314,12 @@ public sealed class MenuPrincipalController : MonoBehaviour
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(
             new Rect(box.x + 40f, box.y + 296f, 620f, 52f),
-            "🎉  NIVEL 3: LA GRAN FIESTA DE PUCARANI  ·  Festival de Habilidades y Clausura",
-            new Color(0.56f, 0.24f, 0.68f, 0.96f), 14))
+            "⛰  NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS  ·  Circuito de Montaña Blender",
+            new Color(0.16f, 0.54f, 0.26f, 0.96f), 14))
         {
             AndeanAudioSystem.EnsureInstance().PlayBikeBell();
-            SceneManager.LoadScene("Nivel 3");
+            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
+            SceneManager.LoadScene("Mapa_Jugable");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(

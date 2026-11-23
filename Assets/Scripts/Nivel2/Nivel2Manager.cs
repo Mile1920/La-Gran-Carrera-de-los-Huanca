@@ -1273,8 +1273,8 @@ public sealed class Nivel2Manager : MonoBehaviour
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(250, -68), new Vector2(475, 30),
             new Color(.14f, .10f, .06f, .86f));
 
-        AddText(canvas.transform, "NIVEL 2 · EL REPARTO Y LA GRAN RECOLECCIÓN", 18, TextAnchor.MiddleCenter,
-            new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(510, 42),
+        AddText(canvas.transform, "NIVEL 2 · EL DESAFÍO DE LOS HUANCAS (REPARTO Y TALLER)", 18, TextAnchor.MiddleCenter,
+            new Vector2(.5f, 1f), new Vector2(.5f, 1f), new Vector2(0, -28), new Vector2(560, 42),
             new Color(.14f, .09f, .05f, .94f));
 
         scoreText = AddText(canvas.transform, "J1 HELEUTERIO: 0 | J2 SILVERIO: 0", 17, TextAnchor.MiddleCenter,
@@ -1298,7 +1298,7 @@ public sealed class Nivel2Manager : MonoBehaviour
         pausePanel = BuildPanel(canvas.transform, "COMPETENCIA EN PAUSA — NIVEL 2",
             "Los puntos acumulados por Heleuterio y Silverio se guardan en JSON automáticamente.", false);
         BuildButton(pausePanel.transform, "CONTINUAR", TogglePause, new Vector2(-220, -115), new Vector2(190, 48));
-        BuildButton(pausePanel.transform, "NIVEL 3: LA FIESTA ▶", () => { Time.timeScale = 1f; SceneManager.LoadScene("Nivel 3"); }, new Vector2(0, -115), new Vector2(210, 48));
+        BuildButton(pausePanel.transform, "NIVEL 3: LA GRAN CARRERA ▶", () => { Time.timeScale = 1f; FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0); SceneManager.LoadScene("Mapa_Jugable"); }, new Vector2(0, -115), new Vector2(250, 48));
         BuildButton(pausePanel.transform, "MENÚ PRINCIPAL", () => { Time.timeScale = 1f; SceneManager.LoadScene("Menu"); }, new Vector2(220, -115), new Vector2(190, 48));
     }
 
@@ -1555,8 +1555,8 @@ public sealed class Nivel2Manager : MonoBehaviour
             PersistentGameManager.Instance.OpenLevelPodium(
                 1,
                 leader,
-                "NIVEL 2: EL REPARTO Y EL DESPIECE",
-                "Nivel 3");
+                "NIVEL 2: EL DESAFÍO DE LOS HUANCAS",
+                "Mapa_Jugable");
         }
     }
 

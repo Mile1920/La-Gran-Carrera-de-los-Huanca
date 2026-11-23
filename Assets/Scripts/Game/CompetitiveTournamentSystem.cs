@@ -506,19 +506,22 @@ public class PersistentGameManager : MonoBehaviour
     {
         if (string.IsNullOrEmpty(sceneName)) return;
         string lower = sceneName.ToLowerInvariant();
-        if (lower.Contains("mapa_jugable") || lower.Contains("nivel1"))
+        if (lower.Contains("sample") || lower.Contains("nivel3") || lower.Contains("nivel 3") || lower.Contains("fiesta"))
         {
+            // NIVEL 1: LA GRAN FIESTA DE PUCARANI
             currentLevelIndex = 0;
             tournamentData.lastPlayedLevel = 1;
         }
-        else if (lower.Contains("nivel2"))
+        else if (lower.Contains("nivel2") || lower.Contains("recoleccion") || lower.Contains("desafio"))
         {
+            // NIVEL 2: EL DESAFÍO DE LOS HUANCAS
             currentLevelIndex = 1;
             tournamentData.lastPlayedLevel = 2;
             if (tournamentData.highestUnlockedLevel < 2) tournamentData.highestUnlockedLevel = 2;
         }
-        else if (lower.Contains("sample") || lower.Contains("nivel3") || lower.Contains("nivel 3") || lower.Contains("calvario"))
+        else if (lower.Contains("mapa_jugable") || lower.Contains("carrera") || lower.Contains("calvario"))
         {
+            // NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS
             currentLevelIndex = 2;
             tournamentData.lastPlayedLevel = 3;
             if (tournamentData.highestUnlockedLevel < 3) tournamentData.highestUnlockedLevel = 3;
@@ -1236,7 +1239,7 @@ public class PersistentGameManager : MonoBehaviour
         float c0 = area.width * 0.28f;
         float cN = (area.width - c0) / 4f;
 
-        DrawScoreRow5(area.x, area.y, c0, cN, rowH, "COMPETIDOR", "NIVEL 1 (EL CALVARIO)", "NIVEL 2 (RECOLECCIÓN)", "NIVEL 3 (LA FIESTA)", "TOTAL ACUMULADO", true, s);
+        DrawScoreRow5(area.x, area.y, c0, cN, rowH, "COMPETIDOR", "NIVEL 1 (LA FIESTA)", "NIVEL 2 (DESAFÍO HUANCAS)", "NIVEL 3 (LA GRAN CARRERA)", "TOTAL ACUMULADO", true, s);
 
         // Ordenar por clasificación actual
         PlayerScore first = p1.currentRank == 1 ? p1 : p2;
@@ -1411,15 +1414,15 @@ public class PersistentGameManager : MonoBehaviour
         storySt.normal.textColor = new Color(1f, 0.94f, 0.78f);
         string tieNote = string.IsNullOrEmpty(tieBreakerResolutionReason) ? "" : (" (" + tieBreakerResolutionReason + ")");
         GUI.Label(storyBox,
-            $"Padre Justino: \"Tras superar el ascenso al Calvario (Nivel 1), la gran recolección en el pueblo (Nivel 2) y el festival de ingenio, ritmo y precisión en la Gran Fiesta de Pucarani (Nivel 3), " +
-            $"{champ.playerName} recibe el título de CAMPEÓN DE LA GRAN CARRERA DE PUCARANI.\"{tieNote}", storySt);
+            $"Padre Justino: \"Tras demostrar su ingenio en la Gran Fiesta de Pucarani (Nivel 1), completar el Desafío de los Huancas preparando las bicicletas (Nivel 2) y coronarse en la Gran Carrera de los Huancas (Nivel 3), " +
+            $"{champ.playerName} recibe el título de GRAN CAMPEÓN DE LOS HUANCAS.\"{tieNote}", storySt);
 
         float btnY = mr.yMax - 48f * s;
         if (GUI.Button(new Rect(mr.x + mr.width * 0.5f - 290f * s, btnY, 270f * s, 36f * s), "NUEVA GRAN CARRERA (REINICIAR)"))
         {
             showGrandFinaleCeremony = false;
             StartNewTournament();
-            SceneManager.LoadScene("Mapa_Jugable");
+            SceneManager.LoadScene("Nivel 3");
         }
         if (GUI.Button(new Rect(mr.x + mr.width * 0.5f + 20f * s, btnY, 270f * s, 36f * s), "VOLVER AL MENÚ PRINCIPAL"))
         {

@@ -189,7 +189,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     FiestaGameMode currentMode = FiestaGameMode.Rivales_2J;
     bool paused = false;
-    string statusMessage = "¡BIENVENIDOS A LA GRAN KERMÉS DE PUCARANI! Cada jugador tiene su cámara: acércate a una Arena 3D o pulsa [1..6].";
+    string statusMessage = "¡BIENVENIDOS AL NIVEL 1: LA GRAN FIESTA DE PUCARANI! Dos jugadores con cámaras independientes. Supera los juegos tradicionales y habla con Padre Justino para avanzar al Nivel 2.";
     float statusTimer = 6.5f;
 
     // Estado del Minijuego 3D en Tiempo Real
@@ -2397,9 +2397,10 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         RealisticEnvironmentGenerator.DrawStyledPanel(menuBox, "🎆 ARENAS 3D DE LA FIESTA", festiveGold, darkPanel, 11);
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 26f, 224f, 24f),
-            "🏆 CLAUSURA CON PADRE JUSTINO", new Color(0.86f, 0.58f, 0.12f, 0.98f), 11))
+            "🏆 BENDICIÓN DE PADRE JUSTINO", new Color(0.86f, 0.58f, 0.12f, 0.98f), 11))
         {
-            PersistentGameManager.Instance.OpenGrandFinaleCeremony();
+            int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
+            PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
         }
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 54f, 109f, 24f), "1. RELOJ FUEGO", new Color(0.92f, 0.42f, 0.12f, 0.96f), 10))
@@ -2605,10 +2606,11 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             {
                 Rect pr = new Rect(camCenterX - 270f, vh - 86f, 540f, 36f);
                 if (RealisticEnvironmentGenerator.DrawStyledButton(pr,
-                    $"🏆 {fp.competitorName.ToUpperInvariant()}: HABLAR CON PADRE JUSTINO — CLAUSURA FINAL ({keyHint})",
+                    $"🏆 {fp.competitorName.ToUpperInvariant()}: HABLAR CON PADRE JUSTINO — COMPLETAR NIVEL 1 ({keyHint})",
                     new Color(0.92f, 0.68f, 0.14f, 0.96f), 11))
                 {
-                    PersistentGameManager.Instance.OpenGrandFinaleCeremony();
+                    int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
+                    PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
                 }
                 continue;
             }
@@ -2635,11 +2637,11 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     {
         RealisticEnvironmentGenerator.DrawSolidRect(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.62f));
         Rect box = new Rect(vw * 0.5f - 260f, vh * 0.5f - 185f, 520f, 370f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(box, "★ PAUSA — NIVEL 3: LA GRAN FIESTA DE PUCARANI ★",
+        RealisticEnvironmentGenerator.DrawStyledPanel(box, "★ PAUSA — NIVEL 1: LA GRAN FIESTA DE PUCARANI ★",
             new Color(1f, 0.80f, 0.22f, 1f), new Color(0.10f, 0.06f, 0.14f, 0.98f), 15);
 
         RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 30f, box.y + 44f, 460f, 42f),
-            "Los puntos de los 3 niveles (El Calvario, La Recolección y La Gran Fiesta) se conservan en JSON.",
+            "Los puntos acumulados en los 3 niveles se conservan en JSON automáticamente.",
             13, TextAnchor.MiddleCenter, Color.white);
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 45f, box.y + 100f, 430f, 42f),
@@ -2649,25 +2651,27 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             Time.timeScale = 1f;
         }
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 45f, box.y + 152f, 208f, 42f),
-            "IR A NIVEL 1 (CALVARIO)", new Color(0.18f, 0.46f, 0.74f, 0.96f), 12))
-        {
-            paused = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene("Mapa_Jugable");
-        }
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 267f, box.y + 152f, 208f, 42f),
-            "IR A NIVEL 2 (RECOLECCIÓN)", new Color(0.68f, 0.38f, 0.14f, 0.96f), 12))
+            "IR A NIVEL 2 (DESAFÍO)", new Color(0.68f, 0.38f, 0.14f, 0.96f), 12))
         {
             paused = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene("Nivel2_Recoleccion");
         }
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 45f, box.y + 204f, 430f, 42f),
-            "🏆 PRESENTACIÓN FINAL CON PADRE JUSTINO", new Color(0.84f, 0.56f, 0.12f, 0.96f), 13))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 267f, box.y + 152f, 208f, 42f),
+            "IR A NIVEL 3 (CARRERA)", new Color(0.18f, 0.46f, 0.74f, 0.96f), 12))
         {
             paused = false;
             Time.timeScale = 1f;
-            PersistentGameManager.Instance.OpenGrandFinaleCeremony();
+            FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
+            SceneManager.LoadScene("Mapa_Jugable");
+        }
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 45f, box.y + 204f, 430f, 42f),
+            "🏆 COMPLETAR FIESTA Y AVANZAR CON PADRE JUSTINO", new Color(0.84f, 0.56f, 0.12f, 0.96f), 13))
+        {
+            paused = false;
+            Time.timeScale = 1f;
+            int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
+            PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
         }
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 45f, box.y + 256f, 430f, 42f),
             "VOLVER AL MENÚ PRINCIPAL", new Color(0.52f, 0.20f, 0.20f, 0.96f), 13))

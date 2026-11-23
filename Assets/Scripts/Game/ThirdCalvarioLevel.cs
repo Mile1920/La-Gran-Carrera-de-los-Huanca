@@ -204,7 +204,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
     bool raceFinished = false;
     int firstSummitWinnerId = -1;
     float elapsedLevelTime = 0f;
-    string statusMessage = "NIVEL 1: EL DESAFÍO DEL CALVARIO · Explora el Mapa Real de Blender, supera el viento y sube a la cumbre.";
+    string statusMessage = "NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS · Circuito Real de Montaña de Blender, curvas, pendientes y velocidad.";
     float statusTimer = 5f;
 
     // Estado auxiliar compartido (cada jugador tiene su estación independiente en MountainCyclist)
@@ -1496,14 +1496,15 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
                 if (firstSummitWinnerId == -1)
                 {
                     firstSummitWinnerId = i;
-                    PersistentGameManager.Instance.AwardPoints(i, PointRewardType.TerminarPrimero, 0, "1º en la Cumbre del Calvario", c.bike.position);
-                    PersistentGameManager.Instance.AwardPoints(i, PointRewardType.MedallaOro, 0, "Conquistador del Calvario", null, false);
-                    PersistentGameManager.Instance.AwardPoints(1 - i, PointRewardType.MedallaPlata, 0, "Subcampeón del Calvario", null, false);
+                    PersistentGameManager.Instance.AwardPoints(i, PointRewardType.TerminarPrimero, 2, "1º en la Cumbre de la Carrera", c.bike.position);
+                    PersistentGameManager.Instance.AwardPoints(i, PointRewardType.MedallaOro, 2, "Ganador de la Gran Carrera de los Huancas", null, false);
+                    PersistentGameManager.Instance.AwardPoints(1 - i, PointRewardType.MedallaPlata, 2, "Subcampeón de la Gran Carrera", null, false);
                 }
 
                 raceFinished = true;
-                // Abrir Podio del Nivel 1 y avanzar al Nivel 2 ("Nivel2_Recoleccion")
-                PersistentGameManager.Instance.OpenLevelPodium(0, i, "NIVEL 1: EL DESAFÍO DEL CALVARIO", "Nivel2_Recoleccion");
+                // Abrir Podio del Nivel 3 y Ceremonia de Gran Final con Padre Justino
+                PersistentGameManager.Instance.OpenGrandFinaleCeremony();
+                PersistentGameManager.Instance.OpenLevelPodium(2, i, "NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS", "Menu");
                 break;
             }
         }
@@ -1596,11 +1597,11 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
         // Panel superior derecho de acceso a Minijuegos de Montaña y Avance a Nivel 2
         Rect optBox = new Rect(VirtualW - 245f, 10f, 233f, 180f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(optBox, "NIVEL 1: EL CALVARIO", goldBorder, darkPanel, 12);
+        RealisticEnvironmentGenerator.DrawStyledPanel(optBox, "NIVEL 3: LA GRAN CARRERA", goldBorder, darkPanel, 12);
 
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(optBox.x + 8f, optBox.y + 30f, 217f, 24f), "IR A NIVEL 2: RECOLECCIÓN ▶", new Color(0.18f, 0.62f, 0.30f, 0.98f), 11))
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(optBox.x + 8f, optBox.y + 30f, 217f, 24f), "🏆 CEREMONIA CON PADRE JUSTINO", new Color(0.88f, 0.62f, 0.14f, 0.98f), 11))
         {
-            SceneManager.LoadScene("Nivel2_Recoleccion");
+            PersistentGameManager.Instance.OpenGrandFinaleCeremony();
         }
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(optBox.x + 8f, optBox.y + 58f, 105f, 24f), "1. SEÑALES", new Color(0.18f, 0.48f, 0.76f, 0.96f), 11))
             TriggerManualMountainStation(0);
@@ -1631,7 +1632,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         Rect helpBox = new Rect(VirtualW * 0.5f - 470f, VirtualH - 42f, 940f, 32f);
         RealisticEnvironmentGenerator.DrawStyledPanel(helpBox, "", new Color(0.72f, 0.56f, 0.22f, 0.9f), new Color(0.08f, 0.06f, 0.04f, 0.90f));
         RealisticEnvironmentGenerator.DrawStyledLabel(helpBox,
-            "NIVEL 1: EL DESAFÍO DEL CALVARIO (MAPA BLENDER) · J1 (WASD) vs J2 (Flechas) · Orientación, Equilibrio, Viento y Resistencia",
+            "NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS (MAPA BLENDER) · J1 (WASD) vs J2 (Flechas) · Curvas, Pendientes y Meta en la Cumbre",
             12, TextAnchor.MiddleCenter, Color.white);
 
         // Dibujar modal de pregunta/estación EXCLUSIVAMENTE en la cámara del jugador que la activó (sin tapar la otra cámara)
@@ -1678,7 +1679,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 34f, box.width - 20f, 20f),
             $"VEL: {c.speed:0} km/h | HITO: {wpNum}/{ExpeditionWaypoints.Length} | MIRADORES: {c.miradoresDiscovered}/4", 11, TextAnchor.MiddleLeft, Color.white);
         RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 54f, box.width - 20f, 20f),
-            $"NIVEL 1: {ps.levelScores[0]} PTS  |  TOTAL: {ps.totalScore} PTS", 12, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
+            $"NIVEL 3: {ps.levelScores[2]} PTS  |  TOTAL: {ps.totalScore} PTS", 12, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
 
         // Barra de Resistencia / Energía (Stamina)
         Rect stamBg = new Rect(box.x + 10f, box.y + 82f, box.width - 20f, 22f);
@@ -1801,7 +1802,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
     {
         RealisticEnvironmentGenerator.DrawSolidRect(new Rect(0f, 0f, vw, vh), new Color(0f, 0f, 0f, 0.58f));
         Rect box = new Rect(vw * 0.5f - 250f, vh * 0.5f - 175f, 500f, 350f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(box, "★ PAUSA — NIVEL 1: EL DESAFÍO DEL CALVARIO ★",
+        RealisticEnvironmentGenerator.DrawStyledPanel(box, "★ PAUSA — NIVEL 3: LA GRAN CARRERA DE LOS HUANCAS ★",
             new Color(0.96f, 0.76f, 0.22f, 1f), new Color(0.10f, 0.07f, 0.05f, 0.97f), 16);
 
         RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 30f, box.y + 46f, 440f, 44f),
@@ -1809,24 +1810,24 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             13, TextAnchor.MiddleCenter, Color.white);
 
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 40f, box.y + 106f, 420f, 42f),
-            "CONTINUAR ASCENSO AL CALVARIO", new Color(0.20f, 0.58f, 0.30f, 0.96f), 14))
+            "CONTINUAR EN LA GRAN CARRERA", new Color(0.20f, 0.58f, 0.30f, 0.96f), 14))
         {
             paused = false;
             Time.timeScale = 1f;
         }
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 40f, box.y + 158f, 202f, 42f),
-            "IR A NIVEL 2 (RECOLECCIÓN)", new Color(0.68f, 0.38f, 0.14f, 0.96f), 12))
-        {
-            paused = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene("Nivel2_Recoleccion");
-        }
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 258f, box.y + 158f, 202f, 42f),
-            "IR A NIVEL 3 (LA FIESTA)", new Color(0.56f, 0.24f, 0.68f, 0.96f), 12))
+            "IR A NIVEL 1 (LA FIESTA)", new Color(0.56f, 0.24f, 0.68f, 0.96f), 12))
         {
             paused = false;
             Time.timeScale = 1f;
             SceneManager.LoadScene("Nivel 3");
+        }
+        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 258f, box.y + 158f, 202f, 42f),
+            "IR A NIVEL 2 (DESAFÍO)", new Color(0.68f, 0.38f, 0.14f, 0.96f), 12))
+        {
+            paused = false;
+            Time.timeScale = 1f;
+            SceneManager.LoadScene("Nivel2_Recoleccion");
         }
         if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(box.x + 40f, box.y + 210f, 420f, 42f),
             "🏆 VER CLASIFICACIÓN GENERAL", new Color(0.82f, 0.56f, 0.12f, 0.96f), 13))
