@@ -502,7 +502,7 @@ public sealed class FirstBikeLevel : MonoBehaviour
                 state.characterRoot.localScale = Vector3.one * factor;
             }
 
-            RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(state.characterRoot, clothAccent);
+            AndeanCharacterSystem.ApplyStylizedMaterials(state.characterRoot, index == 0 ? AndeanCharacterSystem.CharacterRole.Heleuterio : AndeanCharacterSystem.CharacterRole.Silverio, clothAccent);
 
             foreach (var t in state.characterRoot.GetComponentsInChildren<Transform>())
             {
@@ -1481,15 +1481,9 @@ public sealed class FirstBikeLevel : MonoBehaviour
 
     Transform BuildCyclist(Transform parent, string objectName, Color shirt, Color frameColor)
     {
-        var root = new GameObject(objectName).transform;
-        root.SetParent(parent, false);
-        root.position = new Vector3(0, 0.48f, 0);
-        Part(root, PrimitiveType.Cylinder, "Rueda trasera", new Vector3(0, 0, -0.95f), new Vector3(0.92f, 0.07f, 0.92f), new Color(0.12f, 0.12f, 0.12f), new Vector3(0, 0, 90));
-        Part(root, PrimitiveType.Cylinder, "Rueda delantera", new Vector3(0, 0, 0.95f), new Vector3(0.92f, 0.07f, 0.92f), new Color(0.12f, 0.12f, 0.12f), new Vector3(0, 0, 90));
-        Part(root, PrimitiveType.Cube, "Cuadro", new Vector3(0, 0.48f, 0), new Vector3(0.1f, 0.1f, 1.6f), frameColor);
-        Part(root, PrimitiveType.Cube, "Manubrio", new Vector3(0, 0.92f, 0.78f), new Vector3(0.72f, 0.07f, 0.08f), new Color(0.85f, 0.85f, 0.85f));
-        Part(root, PrimitiveType.Capsule, "Ciclista - personaje provisional", new Vector3(0, 1.18f, 0), new Vector3(0.45f, 0.64f, 0.42f), shirt, new Vector3(15, 0, 0));
-        return root;
+        var bikeGo = MountainBikeBuilder.BuildDetailedMtb(parent, objectName, frameColor, 1.0f);
+        bikeGo.transform.localPosition = new Vector3(0, 0.48f, 0);
+        return bikeGo.transform;
     }
 
     Transform BuildSilverio(Transform parent)

@@ -782,6 +782,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         Part(bikeRackTransform, PrimitiveType.Cube, "Base Estacionamiento", new Vector3(0f, 0.1f, 0f), new Vector3(7.5f, 0.2f, 3.2f), new Color(0.35f, 0.32f, 0.28f));
         Part(bikeRackTransform, PrimitiveType.Cube, "Barra Soporte", new Vector3(0f, 0.85f, 0f), new Vector3(6.8f, 0.15f, 0.15f), new Color(0.85f, 0.72f, 0.22f));
         RegisterPlazaObstacle(-16f, -42f, 7.2f, 2.8f);
+
+        // Estacionar 2 bicicletas MTB detalladas con radios y discos en el soporte
+        var b1 = MountainBikeBuilder.BuildDetailedMtb(bikeRackTransform, "MTB_Aparcada_1", new Color(0.18f, 0.55f, 0.92f), new Color(1f, 0.85f, 0.2f), false);
+        b1.localPosition = new Vector3(-1.8f, 0f, 0f);
+        var b2 = MountainBikeBuilder.BuildDetailedMtb(bikeRackTransform, "MTB_Aparcada_2", new Color(0.92f, 0.25f, 0.18f), new Color(0.2f, 0.85f, 0.75f), false);
+        b2.localPosition = new Vector3(1.8f, 0f, 0f);
     }
 
     void BuildFestivalCrowdAndDancers()
@@ -817,7 +823,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 wk.walkSpeed = 0.55f;
             }
         }
+
+        // Incorporación de los 3 Nuevos Personajes Oficiales de Pucarani en la Fiesta
+        var braulioNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "DonBraulio", "Don_Braulio_Plaza", new Vector3(-6f, 0f, 44f), Quaternion.Euler(0f, 170f, 0f), 2.5f);
+        if (braulioNpc != null) AddWorldLabel(braulioNpc.transform, "DON BRAULIO\n★ MAESTRO DE LOS HUANCAS ★", 2.9f, new Color(1f, 0.92f, 0.55f));
+
+        var tomasaNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "DonaTomasa", "Dona_Tomasa_Plaza", new Vector3(-18f, 0f, 12f), Quaternion.Euler(0f, 90f, 0f), 2.4f);
+        if (tomasaNpc != null) AddWorldLabel(tomasaNpc.transform, "DOÑA TOMASA\n★ ARTESANA DE PUCARANI ★", 2.8f, new Color(0.95f, 0.75f, 1f));
+
+        var tatoNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "TatoHuanca", "Tato_Huanca_Plaza", new Vector3(18f, 0f, 12f), Quaternion.Euler(0f, -90f, 0f), 2.45f);
+        if (tatoNpc != null) AddWorldLabel(tatoNpc.transform, "TATO HUANCA\n★ JUEZ DE CARRERA ★", 2.8f, new Color(0.45f, 0.95f, 1f));
     }
+
+    static Transform AddWorldLabel(Transform parent, string label, float y, Color color) => AndeanCharacterSystem.AddWorldLabel(parent, label, y, color);
 
     Transform CreateFestivalNpc(Transform parent, string name, Vector3 localPos, float yaw, Color ponchoCol, Color hatCol, bool isMusician)
     {
@@ -985,7 +1003,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             fp.visualModel.localRotation = Quaternion.identity;
 
             foreach (var col in fp.visualModel.GetComponentsInChildren<Collider>()) Destroy(col);
-            RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(fp.visualModel, accent);
+            AndeanCharacterSystem.ApplyStylizedMaterials(fp.visualModel, compName, accent);
             RealisticEnvironmentGenerator.NormalizeCharacterHeight(fp.visualModel, 2.35f);
 
             // Chullo andino tradicional añadido sobre la cabeza del personaje 3D
@@ -1079,12 +1097,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         torch.gameObject.SetActive(false);
         fp.torchFlameVisual = torch;
 
-        // Bicicleta opcional secundaria
-        var bikeVis = new GameObject("Bicicleta_Opcional_Transporte").transform;
-        bikeVis.SetParent(root, false);
-        Part(bikeVis, PrimitiveType.Cylinder, "Rueda_T", new Vector3(0f, 0.45f, -0.8f), new Vector3(0.85f, 0.06f, 0.85f), new Color(0.14f, 0.14f, 0.14f), new Vector3(0f, 0f, 90f));
-        Part(bikeVis, PrimitiveType.Cylinder, "Rueda_D", new Vector3(0f, 0.45f, 0.8f), new Vector3(0.85f, 0.06f, 0.85f), new Color(0.14f, 0.14f, 0.14f), new Vector3(0f, 0f, 90f));
-        Part(bikeVis, PrimitiveType.Cube, "Cuadro", new Vector3(0f, 0.78f, 0f), new Vector3(0.10f, 0.10f, 1.45f), accent);
+        // Bicicleta opcional secundaria MTB detallada con radios y discos
+        var bikeVis = MountainBikeBuilder.BuildDetailedMtb(root, "Bicicleta_Opcional_Transporte", accent, new Color(0.95f, 0.82f, 0.20f));
         bikeVis.gameObject.SetActive(false);
         fp.bikeVisual = bikeVis;
 

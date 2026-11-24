@@ -138,7 +138,7 @@ public sealed class JugadorNivel2 : MonoBehaviour
         }
 
         Color subtleAccent = playerNumber == 1 ? new Color(.22f, .48f, .92f) : new Color(.92f, .28f, .22f);
-        RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(characterRoot, subtleAccent);
+        AndeanCharacterSystem.ApplyStylizedMaterials(characterRoot, CompetitorName, subtleAccent);
 
         foreach (var t in characterRoot.GetComponentsInChildren<Transform>())
         {
@@ -277,24 +277,49 @@ public sealed class JugadorNivel2 : MonoBehaviour
 
     void EnsureBikeVisualEnhancements()
     {
-        if (visual.Find("Faro delantero") != null) return;
-        var shader = RealisticEnvironmentGenerator.LitShader;
-        Color warmLight = new Color(1f, .88f, .62f);
-        var lampMat = new Material(shader) { color = warmLight };
-        if (lampMat.HasProperty("_EmissionColor"))
+        if (visual == null) return;
+        var oldFrame = visual.Find("Cuadro");
+        if (oldFrame != null && oldFrame.childCount == 0)
         {
-            lampMat.EnableKeyword("_EMISSION");
-            lampMat.SetColor("_EmissionColor", warmLight * 1.8f);
+            Color frameColor = playerNumber == 1 ? new Color(0.14f, 0.52f, 0.96f) : new Color(0.92f, 0.22f, 0.18f);
+            Color accentColor = playerNumber == 1 ? new Color(1.0f, 0.82f, 0.18f) : new Color(0.18f, 0.88f, 0.75f);
+            var charRoot = visual.Find("Personaje Flying");
+            if (charRoot != null) charRoot.SetParent(transform, false);
+
+            Destroy(visual.gameObject);
+            visual = MountainBikeBuilder.BuildDetailedMtb(transform, "Bicicleta y ciclista", frameColor, accentColor);
+            visual.localScale = Vector3.one * 1.45f;
+            rearWheel = visual.Find("Rueda trasera");
+            frontWheel = visual.Find("Rueda delantera");
+            handlebar = visual.Find("Manubrio");
+            pedals = visual.Find("Pedales animados");
+
+            if (charRoot != null)
+            {
+                charRoot.SetParent(visual, false);
+                characterRoot = charRoot;
+            }
         }
-        var lamp = CreatePart(visual, PrimitiveType.Sphere, "Faro delantero", new Vector3(0, 1.18f, 1.12f), new Vector3(.16f, .16f, .14f), lampMat);
-        var lightGo = new GameObject("Luz faro");
-        lightGo.transform.SetParent(lamp, false);
-        lightGo.transform.localPosition = new Vector3(0, 0, .2f);
-        var point = lightGo.AddComponent<Light>();
-        point.type = LightType.Point;
-        point.range = 7.5f;
-        point.intensity = 1.2f;
-        point.color = warmLight;
+        else if (visual.Find("Faro delantero") == null)
+        {
+            var shader = RealisticEnvironmentGenerator.LitShader;
+            Color warmLight = new Color(1f, .88f, .62f);
+            var lampMat = new Material(shader) { color = warmLight };
+            if (lampMat.HasProperty("_EmissionColor"))
+            {
+                lampMat.EnableKeyword("_EMISSION");
+                lampMat.SetColor("_EmissionColor", warmLight * 1.8f);
+            }
+            var lamp = CreatePart(visual, PrimitiveType.Sphere, "Faro delantero", new Vector3(0, 1.18f, 1.12f), new Vector3(.16f, .16f, .14f), lampMat);
+            var lightGo = new GameObject("Luz faro");
+            lightGo.transform.SetParent(lamp, false);
+            lightGo.transform.localPosition = new Vector3(0, 0, .2f);
+            var point = lightGo.AddComponent<Light>();
+            point.type = LightType.Point;
+            point.range = 7.5f;
+            point.intensity = 1.2f;
+            point.color = warmLight;
+        }
     }
 
     void CreateDustTrail()

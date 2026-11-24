@@ -7,6 +7,10 @@
 /[Uu]ser[Ss]ettings/
 /[Mm]emory[Cc]aptures/
 .vs/
+.vscode/
 *.csproj
 *.sln
+*.slnx
 Directory.Build.targets
+Tools/**/bin/
+Tools/**/obj/

@@ -769,6 +769,14 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
                 Part(archRoot, PrimitiveType.Cube, "Banderin", new Vector3(side * (halfW + 1.2f), 4.1f, zOffset), new Vector3(0.04f, 0.45f, 0.95f), flagColors[i % flagColors.Length]);
             }
         }
+
+        // Tato Huanca (Juez Oficial de Carrera y Asistente Técnico) en el arco de largada
+        var tatoRoot = new GameObject("Juez_Tato_Huanca").transform;
+        tatoRoot.SetParent(archRoot, false);
+        tatoRoot.localPosition = new Vector3(-halfW - 2.2f, 0f, 1.8f);
+        tatoRoot.localRotation = Quaternion.Euler(0f, 40f, 0f);
+        AndeanCharacterSystem.SpawnAndeanNpc(tatoRoot, AndeanCharacterSystem.CharacterRole.TatoHuanca, 3.5f);
+        AddWorldLabel(tatoRoot, "TATO HUANCA\n★ JUEZ OFICIAL DE LARGADA ★", 3.8f, new Color(0.4f, 0.95f, 1f));
     }
 
     void BuildWoodenMountainBridge()
@@ -877,6 +885,21 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         var p3 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 3 (Bronce)", new Vector3(2.6f, 0.33f, 0f), new Vector3(2.2f, 0.66f, 2.2f), new Color(0.76f, 0.52f, 0.28f));
         Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 3", new Vector3(2.6f, 0.68f, 0f), new Vector3(2.3f, 0.05f, 2.3f), aguayoMat);
         AddWorldLabel(p3, "3º LUGAR\nBRONCE", 1.4f, Color.white);
+
+        // Don Braulio y Doña Tomasa aguardando en la cumbre para la ceremonia de premiación
+        var braulioRoot = new GameObject("Don_Braulio_Cumbre").transform;
+        braulioRoot.SetParent(summitArch, false);
+        braulioRoot.localPosition = new Vector3(-halfW - 2.5f, 0f, 2.0f);
+        braulioRoot.localRotation = Quaternion.Euler(0f, 45f, 0f);
+        AndeanCharacterSystem.SpawnAndeanNpc(braulioRoot, AndeanCharacterSystem.CharacterRole.DonBraulio, 3.6f);
+        AddWorldLabel(braulioRoot, "DON BRAULIO\n★ MAESTRO PREMIADOR DEL CALVARIO ★", 3.8f, new Color(1f, 0.94f, 0.55f));
+
+        var tomasaRoot = new GameObject("Dona_Tomasa_Cumbre").transform;
+        tomasaRoot.SetParent(summitArch, false);
+        tomasaRoot.localPosition = new Vector3(halfW + 2.5f, 0f, 2.0f);
+        tomasaRoot.localRotation = Quaternion.Euler(0f, -45f, 0f);
+        AndeanCharacterSystem.SpawnAndeanNpc(tomasaRoot, AndeanCharacterSystem.CharacterRole.DonaTomasa, 3.55f);
+        AddWorldLabel(tomasaRoot, "DOÑA TOMASA\n★ MADRINA DE LA GRAN CARRERA ★", 3.8f, new Color(1f, 0.85f, 0.65f));
     }
 
     void SetupMountainCyclists()
@@ -908,15 +931,8 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     Transform BuildBikeTransform(string name, Color shirt, Color frameColor)
     {
-        var root = new GameObject(name).transform;
-        root.SetParent(worldRoot, false);
-        Part(root, PrimitiveType.Cylinder, "Rueda trasera", new Vector3(0, 0, -0.95f), new Vector3(0.92f, 0.07f, 0.92f), new Color(0.12f, 0.12f, 0.12f), new Vector3(0, 0, 90));
-        Part(root, PrimitiveType.Cylinder, "Rueda delantera", new Vector3(0, 0, 0.95f), new Vector3(0.92f, 0.07f, 0.92f), new Color(0.12f, 0.12f, 0.12f), new Vector3(0, 0, 90));
-        Part(root, PrimitiveType.Cube, "Cuadro", new Vector3(0, 0.48f, 0), new Vector3(0.1f, 0.1f, 1.6f), frameColor);
-        Part(root, PrimitiveType.Cube, "Manubrio", new Vector3(0, 0.92f, 0.78f), new Vector3(0.72f, 0.07f, 0.08f), new Color(0.85f, 0.85f, 0.85f));
-        Part(root, PrimitiveType.Capsule, "Ciclista provisional", new Vector3(0, 1.18f, 0), new Vector3(0.45f, 0.64f, 0.42f), shirt, new Vector3(15, 0, 0));
-        root.localScale = Vector3.one * 1.52f;
-        return root;
+        var bikeGo = MountainBikeBuilder.BuildDetailedMtb(worldRoot, name, frameColor, 1.52f);
+        return bikeGo.transform;
     }
 
     MountainCyclist CreateMountainCyclist(int idx, string label, string compName, Transform bikeT, GameObject flyingPrefab, Color accent)
@@ -997,7 +1013,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
                 mc.characterRoot.localScale = Vector3.one * Mathf.Clamp(2.25f / bounds.size.y, 0.2f, 6f);
             }
 
-            RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(mc.characterRoot, accent);
+            AndeanCharacterSystem.ApplyStylizedMaterials(mc.characterRoot, idx == 0 ? AndeanCharacterSystem.CharacterRole.Heleuterio : AndeanCharacterSystem.CharacterRole.Silverio, accent);
 
             foreach (var t in mc.characterRoot.GetComponentsInChildren<Transform>())
             {

@@ -711,18 +711,10 @@ public sealed class Nivel2Manager : MonoBehaviour
         questNpc.rotation = Quaternion.Euler(0, 95f, 0);
         questNpc.localScale = Vector3.one;
 
-        GameObject villagerPrefab = null;
-#if UNITY_EDITOR
-        villagerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(VillagerFbxPath);
-#endif
-        if (villagerPrefab != null)
+        var tomasaModel = AndeanCharacterSystem.SpawnAndeanNpc(questNpc, AndeanCharacterSystem.CharacterRole.DonaTomasa, 3.55f);
+        if (tomasaModel != null)
         {
-            var model = Instantiate(villagerPrefab, questNpc);
-            model.name = "Modelo 3D Doña Tomasa";
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.identity;
-            RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(model.transform, new Color(0.85f, 0.32f, 0.48f));
-            RealisticEnvironmentGenerator.NormalizeCharacterHeight(model.transform, 3.55f);
+            tomasaModel.name = "Modelo 3D Doña Tomasa";
         }
         else
         {
@@ -731,6 +723,10 @@ public sealed class Nivel2Manager : MonoBehaviour
         }
         worldBillboards.Add(AddWorldLabel(questNpc, "DOÑA TOMASA · INTERCAMBIO CON VENDEDORES\n[PULSA E / ENTER O TECLA 2]", 4.1f, new Color(1f, .92f, .64f)));
 
+        GameObject villagerPrefab = null;
+#if UNITY_EDITOR
+        villagerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(VillagerFbxPath);
+#endif
         BuildChallengeMasterNpcs(villagerPrefab);
 
         // Power-ups de impulso
@@ -905,9 +901,8 @@ public sealed class Nivel2Manager : MonoBehaviour
         stand1.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
         stand1.GetComponent<Renderer>().sharedMaterial = rockMat;
 
-        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboSuperior_1", new Vector3(-2.2f, 1.9f, 1.2f), new Vector3(1.4f, 0.1f, 0.1f), new Color(0.88f, 0.22f, 0.18f), true);
-        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboDiagonal_1", new Vector3(-2.2f, 1.6f, 1.4f), new Vector3(1.5f, 0.1f, 0.1f), new Color(0.88f, 0.22f, 0.18f), true);
-        MakePart(root, PrimitiveType.Cylinder, "Horquilla_Bici_1", new Vector3(-1.6f, 1.4f, 1.2f), new Vector3(0.12f, 0.7f, 0.12f), new Color(0.2f, 0.2f, 0.2f), true);
+        var bike1 = MountainBikeBuilder.BuildDetailedMtb(stand1.transform, "Bici_Taller_1", new Color(0.88f, 0.22f, 0.18f), 0.95f);
+        bike1.transform.localPosition = new Vector3(0f, 0.75f, 0f);
 
         var stand2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         stand2.name = "Soporte_Armado_2";
@@ -916,9 +911,24 @@ public sealed class Nivel2Manager : MonoBehaviour
         stand2.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
         stand2.GetComponent<Renderer>().sharedMaterial = rockMat;
 
-        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboSuperior_2", new Vector3(2.2f, 1.9f, 1.2f), new Vector3(1.4f, 0.1f, 0.1f), new Color(0.18f, 0.55f, 0.92f), true);
-        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboDiagonal_2", new Vector3(2.2f, 1.6f, 1.4f), new Vector3(1.5f, 0.1f, 0.1f), new Color(0.18f, 0.55f, 0.92f), true);
-        MakePart(root, PrimitiveType.Cylinder, "Horquilla_Bici_2", new Vector3(2.8f, 1.4f, 1.2f), new Vector3(0.12f, 0.7f, 0.12f), new Color(0.2f, 0.2f, 0.2f), true);
+        var bike2 = MountainBikeBuilder.BuildDetailedMtb(stand2.transform, "Bici_Taller_2", new Color(0.18f, 0.55f, 0.92f), 0.95f);
+        bike2.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+
+        // Don Braulio (Maestro Mecánico de los Huancas) junto a su banco de trabajo
+        var donBraulioObj = new GameObject("Don_Braulio_Maestro");
+        donBraulioObj.transform.SetParent(root, false);
+        donBraulioObj.transform.localPosition = new Vector3(-3.8f, 0.1f, 3.2f);
+        donBraulioObj.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+        AndeanCharacterSystem.SpawnAndeanNpc(donBraulioObj.transform, AndeanCharacterSystem.CharacterRole.DonBraulio, 3.6f);
+        worldBillboards.Add(AddWorldLabel(donBraulioObj.transform, "DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 4.1f, new Color(1f, 0.94f, 0.55f)));
+
+        // Tato Huanca (Joven Aprendiz y Juez) junto al segundo banco de armado
+        var tatoObj = new GameObject("Tato_Huanca_Aprendiz");
+        tatoObj.transform.SetParent(root, false);
+        tatoObj.transform.localPosition = new Vector3(2.2f, 0.1f, -0.4f);
+        tatoObj.transform.localRotation = Quaternion.Euler(0f, 15f, 0f);
+        AndeanCharacterSystem.SpawnAndeanNpc(tatoObj.transform, AndeanCharacterSystem.CharacterRole.TatoHuanca, 3.5f);
+        worldBillboards.Add(AddWorldLabel(tatoObj.transform, "TATO HUANCA\n★ APRENDIZ MECÁNICO Y JUEZ DE PISTA ★", 4.0f, new Color(0.4f, 0.95f, 1f)));
 
         var truingStand = GameObject.CreatePrimitive(PrimitiveType.Cube);
         truingStand.name = "Centrador_Ruedas";
@@ -1177,7 +1187,7 @@ public sealed class Nivel2Manager : MonoBehaviour
                 model.name = "Modelo Encargado " + (i + 1);
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
-                RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(model.transform, colors[i]);
+                AndeanCharacterSystem.ApplyStylizedMaterials(model.transform, AndeanCharacterSystem.CharacterRole.Villager, colors[i]);
                 RealisticEnvironmentGenerator.NormalizeCharacterHeight(model.transform, 3.55f);
             }
             else
