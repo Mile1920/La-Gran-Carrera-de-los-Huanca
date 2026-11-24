@@ -765,6 +765,379 @@ public sealed class Nivel2Manager : MonoBehaviour
         ringObj.GetComponent<Renderer>().sharedMaterial = ringMat;
         workshopRing = ringObj.transform;
         worldBillboards.Add(AddWorldLabel(workshopRing, "TALLER DE LOS HUANCA (NORTE) · REPARACIÓN EN 5 ETAPAS\n[PULSA E / ENTER O TECLA 5]", 2.2f, new Color(1f, .92f, .58f)));
+
+        BuildDonBraulioWorkshop(workshopPos);
+        BuildVillageOrchardsAndCorrals();
+    }
+
+    /// <summary>
+    /// Construye el Complejo del Taller de Don Braulio (Maestro de los Huancas) con bancos de trabajo,
+    /// tableros de herramientas, soportes de armado, cuadros de bicicleta, ruedas colgadas, cadenas, piñones y fragua.
+    /// </summary>
+    void BuildDonBraulioWorkshop(Vector3 entryPos)
+    {
+        var root = new GameObject("Taller_Don_Braulio_Complejo").transform;
+        root.position = new Vector3(entryPos.x, 0f, entryPos.z + 9f);
+
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
+        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.86f, 0.68f, 0.48f), new Vector2(3f, 2f));
+        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
+        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.48f, 0.44f, 0.38f), new Vector2(2f, 2f));
+        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.85f, 0.22f, 0.18f), new Vector2(4f, 1f));
+
+        // 1. ESTRUCTURA PRINCIPAL DEL TALLER (Adobe + Zócalo de Piedra + Techo de Tejas Andinas)
+        var backWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        backWall.name = "Pared_Fondo_Taller";
+        backWall.transform.SetParent(root, false);
+        backWall.transform.localPosition = new Vector3(0f, 2.75f, 6.2f);
+        backWall.transform.localScale = new Vector3(15.5f, 5.5f, 0.8f);
+        backWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        var leftWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        leftWall.name = "Pared_Lateral_Izq";
+        leftWall.transform.SetParent(root, false);
+        leftWall.transform.localPosition = new Vector3(-7.4f, 2.75f, 0f);
+        leftWall.transform.localScale = new Vector3(0.8f, 5.5f, 12.8f);
+        leftWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        var rightWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        rightWall.name = "Pared_Lateral_Der";
+        rightWall.transform.SetParent(root, false);
+        rightWall.transform.localPosition = new Vector3(7.4f, 2.75f, 0f);
+        rightWall.transform.localScale = new Vector3(0.8f, 5.5f, 12.8f);
+        rightWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+
+        var stoneBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        stoneBase.name = "Zocalo_Piedra";
+        stoneBase.transform.SetParent(root, false);
+        stoneBase.transform.localPosition = new Vector3(0f, 0.5f, 0.4f);
+        stoneBase.transform.localScale = new Vector3(16f, 1.0f, 13f);
+        stoneBase.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        var workshopFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        workshopFloor.name = "Piso_Taller";
+        workshopFloor.transform.SetParent(root, false);
+        workshopFloor.transform.localPosition = new Vector3(0f, 0.05f, 0f);
+        workshopFloor.transform.localScale = new Vector3(14.6f, 0.1f, 12f);
+        workshopFloor.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(6f, 6f));
+
+        float[] colX = { -6.8f, -2.4f, 2.4f, 6.8f };
+        for (int i = 0; i < colX.Length; i++)
+        {
+            var col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            col.name = "Columna_Madera_" + i;
+            col.transform.SetParent(root, false);
+            col.transform.localPosition = new Vector3(colX[i], 2.6f, -5.8f);
+            col.transform.localScale = new Vector3(0.42f, 2.6f, 0.42f);
+            col.GetComponent<Renderer>().sharedMaterial = woodMat;
+        }
+
+        var frontBeam = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        frontBeam.name = "Viga_Madera_Frontal";
+        frontBeam.transform.SetParent(root, false);
+        frontBeam.transform.localPosition = new Vector3(0f, 5.25f, -5.8f);
+        frontBeam.transform.localScale = new Vector3(15.2f, 0.45f, 0.45f);
+        frontBeam.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+        var roofLeft = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        roofLeft.name = "Tejado_Aguas_Izq";
+        roofLeft.transform.SetParent(root, false);
+        roofLeft.transform.localPosition = new Vector3(-3.8f, 6.2f, 0.2f);
+        roofLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
+        roofLeft.transform.localScale = new Vector3(8.5f, 0.35f, 14.2f);
+        roofLeft.GetComponent<Renderer>().sharedMaterial = roofMat;
+
+        var roofRight = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        roofRight.name = "Tejado_Aguas_Der";
+        roofRight.transform.SetParent(root, false);
+        roofRight.transform.localPosition = new Vector3(3.8f, 6.2f, 0.2f);
+        roofRight.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
+        roofRight.transform.localScale = new Vector3(8.5f, 0.35f, 14.2f);
+        roofRight.GetComponent<Renderer>().sharedMaterial = roofMat;
+
+        var signPlank = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        signPlank.name = "Cartel_Taller_Don_Braulio";
+        signPlank.transform.SetParent(root, false);
+        signPlank.transform.localPosition = new Vector3(0f, 4.6f, -6.1f);
+        signPlank.transform.localScale = new Vector3(7.2f, 0.95f, 0.15f);
+        signPlank.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+        var aguayoBanner = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        aguayoBanner.name = "Cenefa_Aguayo_Taller";
+        aguayoBanner.transform.SetParent(root, false);
+        aguayoBanner.transform.localPosition = new Vector3(0f, 4.05f, -6.05f);
+        aguayoBanner.transform.localScale = new Vector3(7.4f, 0.18f, 0.08f);
+        aguayoBanner.GetComponent<Renderer>().sharedMaterial = aguayoMat;
+
+        worldBillboards.Add(AddWorldLabel(signPlank.transform, "TALLER DE BICICLETAS DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 0.9f, new Color(1f, 0.94f, 0.55f)));
+
+        // 2. BANCOS DE TRABAJO Y TABLERO DE HERRAMIENTAS
+        var bench1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        bench1.name = "Banco_Trabajo_Principal";
+        bench1.transform.SetParent(root, false);
+        bench1.transform.localPosition = new Vector3(-3.8f, 0.95f, 4.4f);
+        bench1.transform.localScale = new Vector3(4.5f, 0.95f, 1.4f);
+        bench1.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+        var vise = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        vise.name = "Tornillo_De_Banco";
+        vise.transform.SetParent(root, false);
+        vise.transform.localPosition = new Vector3(-5.5f, 1.6f, 4.3f);
+        vise.transform.localScale = new Vector3(0.55f, 0.45f, 0.65f);
+        vise.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        var toolBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        toolBoard.name = "Tablero_Herramientas";
+        toolBoard.transform.SetParent(root, false);
+        toolBoard.transform.localPosition = new Vector3(-3.8f, 2.7f, 5.7f);
+        toolBoard.transform.localScale = new Vector3(4.8f, 2.0f, 0.12f);
+        toolBoard.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+        MakePart(root, PrimitiveType.Cylinder, "Bomba_De_Pie_Bici", new Vector3(-1.8f, 0.65f, 4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.85f, 0.2f, 0.2f), true);
+        MakePart(root, PrimitiveType.Cube, "Caja_Herramientas_Metal", new Vector3(-2.8f, 1.55f, 4.4f), new Vector3(0.9f, 0.4f, 0.45f), new Color(0.2f, 0.5f, 0.8f), true);
+        MakePart(root, PrimitiveType.Cylinder, "Lata_Aceite_Cadena", new Vector3(-4.4f, 1.55f, 4.3f), new Vector3(0.22f, 0.3f, 0.22f), new Color(0.95f, 0.75f, 0.15f), true);
+
+        // 3. SOPORTES DE REPARACIÓN Y CUADROS DE BICICLETAS EN MONTAJE
+        var stand1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        stand1.name = "Soporte_Armado_1";
+        stand1.transform.SetParent(root, false);
+        stand1.transform.localPosition = new Vector3(-2.2f, 1.1f, 1.2f);
+        stand1.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
+        stand1.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboSuperior_1", new Vector3(-2.2f, 1.9f, 1.2f), new Vector3(1.4f, 0.1f, 0.1f), new Color(0.88f, 0.22f, 0.18f), true);
+        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboDiagonal_1", new Vector3(-2.2f, 1.6f, 1.4f), new Vector3(1.5f, 0.1f, 0.1f), new Color(0.88f, 0.22f, 0.18f), true);
+        MakePart(root, PrimitiveType.Cylinder, "Horquilla_Bici_1", new Vector3(-1.6f, 1.4f, 1.2f), new Vector3(0.12f, 0.7f, 0.12f), new Color(0.2f, 0.2f, 0.2f), true);
+
+        var stand2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        stand2.name = "Soporte_Armado_2";
+        stand2.transform.SetParent(root, false);
+        stand2.transform.localPosition = new Vector3(2.2f, 1.1f, 1.2f);
+        stand2.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
+        stand2.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboSuperior_2", new Vector3(2.2f, 1.9f, 1.2f), new Vector3(1.4f, 0.1f, 0.1f), new Color(0.18f, 0.55f, 0.92f), true);
+        MakePart(root, PrimitiveType.Cube, "Cuadro_Bici_TuboDiagonal_2", new Vector3(2.2f, 1.6f, 1.4f), new Vector3(1.5f, 0.1f, 0.1f), new Color(0.18f, 0.55f, 0.92f), true);
+        MakePart(root, PrimitiveType.Cylinder, "Horquilla_Bici_2", new Vector3(2.8f, 1.4f, 1.2f), new Vector3(0.12f, 0.7f, 0.12f), new Color(0.2f, 0.2f, 0.2f), true);
+
+        var truingStand = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        truingStand.name = "Centrador_Ruedas";
+        truingStand.transform.SetParent(root, false);
+        truingStand.transform.localPosition = new Vector3(4.2f, 1.1f, 4.4f);
+        truingStand.transform.localScale = new Vector3(1.1f, 1.1f, 0.8f);
+        truingStand.GetComponent<Renderer>().sharedMaterial = woodMat;
+
+        var truingWheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        truingWheel.name = "Rueda_En_Centrador";
+        truingWheel.transform.SetParent(root, false);
+        truingWheel.transform.localPosition = new Vector3(4.2f, 2.0f, 4.4f);
+        truingWheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        truingWheel.transform.localScale = new Vector3(0.85f, 0.08f, 0.85f);
+        truingWheel.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        // 4. RUEDAS COLGADAS DE LAS VIGAS DEL TECHO Y PILAS DE NEUMÁTICOS
+        float[] wheelX = { -4.5f, -2.5f, 2.5f, 4.5f };
+        for (int i = 0; i < wheelX.Length; i++)
+        {
+            var rope = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            rope.name = "Cuerda_Rueda_" + i;
+            rope.transform.SetParent(root, false);
+            rope.transform.localPosition = new Vector3(wheelX[i], 4.2f, 2.0f);
+            rope.transform.localScale = new Vector3(0.04f, 0.7f, 0.04f);
+            rope.GetComponent<Renderer>().sharedMaterial = woodMat;
+            Destroy(rope.GetComponent<Collider>());
+
+            var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            wheel.name = "Rueda_Colgada_" + i;
+            wheel.transform.SetParent(root, false);
+            wheel.transform.localPosition = new Vector3(wheelX[i], 3.4f, 2.0f);
+            wheel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            wheel.transform.localScale = new Vector3(0.88f, 0.06f, 0.88f);
+            wheel.GetComponent<Renderer>().sharedMaterial = rockMat;
+            Destroy(wheel.GetComponent<Collider>());
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            var tire = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            tire.name = "Neumatico_Apilado_" + i;
+            tire.transform.SetParent(root, false);
+            tire.transform.localPosition = new Vector3(5.8f, 0.12f + i * 0.22f, 4.5f);
+            tire.transform.localScale = new Vector3(0.95f, 0.10f, 0.95f);
+            tire.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.12f, 0.12f, 0.12f), Vector2.one);
+        }
+
+        // 5. RINCÓN DE FORJA Y HERRERÍA ANDINA
+        var forge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        forge.name = "Fragua_Taller";
+        forge.transform.SetParent(root, false);
+        forge.transform.localPosition = new Vector3(5.2f, 0.7f, -1.8f);
+        forge.transform.localScale = new Vector3(1.8f, 1.4f, 1.8f);
+        forge.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        var embers = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        embers.name = "Brasas_Fragua";
+        embers.transform.SetParent(root, false);
+        embers.transform.localPosition = new Vector3(5.2f, 1.45f, -1.8f);
+        embers.transform.localScale = new Vector3(1.2f, 0.1f, 1.2f);
+        var emberMat = new Material(RealisticEnvironmentGenerator.LitShader) { color = new Color(1.0f, 0.35f, 0.05f) };
+        if (emberMat.HasProperty("_EmissionColor"))
+        {
+            emberMat.EnableKeyword("_EMISSION");
+            emberMat.SetColor("_EmissionColor", new Color(1.0f, 0.35f, 0.05f) * 2.8f);
+        }
+        embers.GetComponent<Renderer>().sharedMaterial = emberMat;
+
+        var anvil = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        anvil.name = "Yunque_Herrero";
+        anvil.transform.SetParent(root, false);
+        anvil.transform.localPosition = new Vector3(3.8f, 0.65f, -1.8f);
+        anvil.transform.localScale = new Vector3(0.7f, 0.65f, 1.1f);
+        anvil.GetComponent<Renderer>().sharedMaterial = rockMat;
+
+        // 6. ILUMINACIÓN CÁLIDA INTERIOR DEL TALLER
+        var lamp1 = new GameObject("Farol_Calido_Taller_1");
+        lamp1.transform.SetParent(root, false);
+        lamp1.transform.localPosition = new Vector3(-2.8f, 3.8f, 2.5f);
+        var light1 = lamp1.AddComponent<Light>();
+        light1.type = LightType.Point;
+        light1.color = new Color(1f, 0.78f, 0.42f);
+        light1.intensity = 2.4f;
+        light1.range = 14f;
+
+        var lamp2 = new GameObject("Farol_Calido_Taller_2");
+        lamp2.transform.SetParent(root, false);
+        lamp2.transform.localPosition = new Vector3(3.2f, 3.8f, 2.5f);
+        var light2 = lamp2.AddComponent<Light>();
+        light2.type = LightType.Point;
+        light2.color = new Color(1f, 0.72f, 0.38f);
+        light2.intensity = 2.2f;
+        light2.range = 14f;
+
+        float rz = entryPos.z + 9f;
+        RegisterSolidRectL2(entryPos.x, rz + 6.2f, 16f, 1.2f);
+        RegisterSolidRectL2(entryPos.x - 7.4f, rz, 1.2f, 13f);
+        RegisterSolidRectL2(entryPos.x + 7.4f, rz, 1.2f, 13f);
+        RegisterSolidRectL2(entryPos.x - 3.8f, rz + 4.4f, 4.8f, 1.8f);
+        RegisterSolidRectL2(entryPos.x + 4.6f, rz - 1.8f, 3.0f, 2.2f);
+    }
+
+    /// <summary>
+    /// Construye chacras andinas (cultivos de papa, quinua y habas con surcos),
+    /// corrales tradicionales de pirca de piedra y cercos de madera labrada.
+    /// </summary>
+    void BuildVillageOrchardsAndCorrals()
+    {
+        var root = new GameObject("Chacras_Y_Corrales_Andinos_Nivel2").transform;
+
+        var earthMat = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(6f, 6f));
+        var stoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.50f, 0.46f, 0.40f), new Vector2(3f, 3f));
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
+
+        // 1. CHACRA DE PAPA Y QUINUA (Sector Suroeste: X = -38, Z = -58)
+        var plot1 = new GameObject("Chacra_Papas_Quinua").transform;
+        plot1.SetParent(root, false);
+        plot1.position = new Vector3(-38f, 0.02f, -58f);
+
+        var plotBase1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        plotBase1.name = "Parcela_Tierra_1";
+        plotBase1.transform.SetParent(plot1, false);
+        plotBase1.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+        plotBase1.transform.localScale = new Vector3(18f, 0.12f, 16f);
+        plotBase1.GetComponent<Renderer>().sharedMaterial = earthMat;
+        Destroy(plotBase1.GetComponent<Collider>());
+
+        for (int row = -6; row <= 6; row += 3)
+        {
+            var furrow = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            furrow.name = "Surco_Cultivo_" + row;
+            furrow.transform.SetParent(plot1, false);
+            furrow.transform.localPosition = new Vector3(0f, 0.22f, row);
+            furrow.transform.localScale = new Vector3(17f, 0.22f, 1.4f);
+            furrow.GetComponent<Renderer>().sharedMaterial = earthMat;
+            Destroy(furrow.GetComponent<Collider>());
+
+            for (float px = -7f; px <= 7f; px += 2.8f)
+            {
+                Color plantCol = (row % 2 == 0) ? new Color(0.24f, 0.58f, 0.22f) : new Color(0.88f, 0.72f, 0.20f);
+                MakePart(plot1, PrimitiveType.Sphere, "Mata_Cultivo", new Vector3(px, 0.48f, row), new Vector3(0.75f, 0.45f, 0.75f), plantCol);
+            }
+        }
+
+        for (float fx = -9f; fx <= 9f; fx += 3.6f)
+        {
+            MakePart(plot1, PrimitiveType.Cylinder, "Poste_Cerco", new Vector3(fx, 0.55f, -8.2f), new Vector3(0.18f, 0.55f, 0.18f), woodMat);
+            MakePart(plot1, PrimitiveType.Cylinder, "Poste_Cerco", new Vector3(fx, 0.55f, 8.2f), new Vector3(0.18f, 0.55f, 0.18f), woodMat);
+        }
+        RegisterSolidRectL2(-38f, -58f, 18.5f, 16.5f);
+
+        // 2. CORRAL TRADICIONAL DE PIRCAS DE PIEDRA (Sector Sureste: X = 38, Z = -58)
+        var corral = new GameObject("Corral_Piedra_Andino").transform;
+        corral.SetParent(root, false);
+        corral.position = new Vector3(38f, 0.02f, -58f);
+
+        var wallN = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wallN.name = "Pirca_Norte";
+        wallN.transform.SetParent(corral, false);
+        wallN.transform.localPosition = new Vector3(0f, 0.65f, 7.5f);
+        wallN.transform.localScale = new Vector3(16f, 1.3f, 1.1f);
+        wallN.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        var wallS = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wallS.name = "Pirca_Sur";
+        wallS.transform.SetParent(corral, false);
+        wallS.transform.localPosition = new Vector3(0f, 0.65f, -7.5f);
+        wallS.transform.localScale = new Vector3(16f, 1.3f, 1.1f);
+        wallS.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        var wallE = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wallE.name = "Pirca_Este";
+        wallE.transform.SetParent(corral, false);
+        wallE.transform.localPosition = new Vector3(7.5f, 0.65f, 0f);
+        wallE.transform.localScale = new Vector3(1.1f, 1.3f, 14f);
+        wallE.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        var wallWO = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wallWO.name = "Pirca_Oeste_1";
+        wallWO.transform.SetParent(corral, false);
+        wallWO.transform.localPosition = new Vector3(-7.5f, 0.65f, 4.2f);
+        wallWO.transform.localScale = new Vector3(1.1f, 1.3f, 6.5f);
+        wallWO.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        var wallW2 = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wallW2.name = "Pirca_Oeste_2";
+        wallW2.transform.SetParent(corral, false);
+        wallW2.transform.localPosition = new Vector3(-7.5f, 0.65f, -4.2f);
+        wallW2.transform.localScale = new Vector3(1.1f, 1.3f, 6.5f);
+        wallW2.GetComponent<Renderer>().sharedMaterial = stoneMat;
+
+        MakePart(corral, PrimitiveType.Cylinder, "Porton_Poste_1", new Vector3(-7.5f, 0.9f, -1.4f), new Vector3(0.24f, 0.9f, 0.24f), woodMat);
+        MakePart(corral, PrimitiveType.Cylinder, "Porton_Poste_2", new Vector3(-7.5f, 0.9f, 1.4f), new Vector3(0.24f, 0.9f, 0.24f), woodMat);
+        MakePart(corral, PrimitiveType.Cube, "Porton_Barra", new Vector3(-7.5f, 0.8f, 0f), new Vector3(0.18f, 0.25f, 2.7f), woodMat);
+
+        RegisterSolidRectL2(38f, -50.5f, 16.2f, 1.3f);
+        RegisterSolidRectL2(38f, -65.5f, 16.2f, 1.3f);
+        RegisterSolidRectL2(45.5f, -58f, 1.3f, 14.2f);
+        RegisterSolidRectL2(30.5f, -53.8f, 1.3f, 6.7f);
+        RegisterSolidRectL2(30.5f, -62.2f, 1.3f, 6.7f);
+
+        // 3. BOSQUE DE QUEÑUAS ANDINAS (Polylepis)
+        Vector3[] quenuaPositions =
+        {
+            new Vector3(-48f, 0f, -48f),
+            new Vector3(-54f, 0f, -32f),
+            new Vector3(-52f, 0f, -68f),
+            new Vector3(48f, 0f, -48f),
+            new Vector3(54f, 0f, -32f),
+            new Vector3(52f, 0f, -68f),
+            new Vector3(-20f, 0f, 88f),
+            new Vector3(20f, 0f, 88f),
+            new Vector3(0f, 0f, 102f)
+        };
+        for (int i = 0; i < quenuaPositions.Length; i++)
+        {
+            RealisticEnvironmentGenerator.CreateAndeanTree(root, quenuaPositions[i], 1.25f);
+        }
     }
 
     void BuildChallengeMasterNpcs(GameObject villagerPrefab)
@@ -1106,6 +1479,22 @@ public sealed class Nivel2Manager : MonoBehaviour
             mat.SetColor("_EmissionColor", color * 1.45f);
         }
         part.GetComponent<Renderer>().sharedMaterial = mat;
+        if (!keepCollider)
+        {
+            var collider = part.GetComponent<Collider>();
+            if (collider != null) Destroy(collider);
+        }
+        return part;
+    }
+
+    static GameObject MakePart(Transform parent, PrimitiveType type, string label, Vector3 localPosition, Vector3 scale, Material material, bool keepCollider = false)
+    {
+        var part = GameObject.CreatePrimitive(type);
+        part.name = label;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPosition;
+        part.transform.localScale = scale;
+        if (material != null) part.GetComponent<Renderer>().sharedMaterial = material;
         if (!keepCollider)
         {
             var collider = part.GetComponent<Collider>();

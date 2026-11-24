@@ -4,18 +4,15 @@ using UnityEngine.Animations;
 using UnityEngine.InputSystem;
 using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
+using Huancas.Minigames;
 
 /// <summary>
-/// NIVEL 3: LA GRAN FIESTA DE PUCARANI — LA BICICLETA DE LOS HUANCA: LA GRAN CARRERA.
-/// Gran Kermés y Verbena Nocturna en la Plaza Principal de Pucarani con DOS CÁMARAS INDEPENDIENTES
-/// (Pantalla Dividida: Cámara Izquierda para Heleuterio J1 y Cámara Derecha para Silverio J2)
-/// y 6 MINIJUEGOS DE ACCIÓN Y HABILIDAD 100% EN 3D EN TIEMPO REAL:
-///   1. MINIJUEGO 1: GIRO DE FUEGO (El Reloj Mecánico 3D — saltar sobre brazos láser giratorios y atrapar estrellas)
-///   2. MINIJUEGO 2: LLUVIA DE PIÑATAS Y METEOROS 3D (Atrapar piñatas doradas que caen del cielo y esquivar bombas)
-///   3. MINIJUEGO 3: EL PUENTE DE CRISTAL 3D (Memoria y saltos en las alturas sobre baldosas firmes vs frágiles)
-///   4. MINIJUEGO 4: LABERINTO DE LOS CENTINELAS 3D (Caza de reliquias doradas del Ekeko esquivando guardianes)
-///   5. COOPERACIÓN TEMPORAL: LAS ANTORCHAS DEL PADRE JUSTINO (Portar la llama sagrada y encender 4 pebeteros 3D)
-///   6. MINIJUEGO 5 (FINAL): CAPTURA LA CORONA REAL 3D (Duelo de persecución 3D por la Corona Dorada de Pucarani)
+/// NIVEL 1: LA GRAN FIESTA DE PUCARANI — LA BICICLETA DE LOS HUANCAS: LA GRAN CARRERA.
+/// Plaza andina con DOS CÁMARAS INDEPENDIENTES (J1 izquierda, J2 derecha) y minijuegos tradicionales
+/// vinculados a la historia de la bicicleta de los Huancas. Cada jugador tiene su propia PlayerMinigameSession:
+///   1. La puntería del ciclista   2. Ritmo de los Andes   3. El desafío de los aros
+///   4. Memoria de los Huancas     5. Preparación del campeón   +  Ofrenda a la Pachamama (cooperativo).
+/// Entrar a un minijuego NO mueve ni bloquea al otro jugador.
 /// </summary>
 public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 {
@@ -88,6 +85,10 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         public float bobSpeed;
         public float phase;
         public bool isMusician;
+        public bool walker;
+        public Vector3 walkAxis;
+        public float walkRange;
+        public float walkSpeed;
     }
 
     sealed class FiestaCollectible
@@ -107,59 +108,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         public float life;
     }
 
-    // Objetos dinámicos 3D de los minijuegos en tiempo real
-    sealed class FallingPinata3D
-    {
-        public Transform transform;
-        public Vector3 pos;
-        public float fallSpeed;
-        public bool isBomb;
-        public int points;
-    }
-
-    sealed class GlassBridgePair3D
-    {
-        public Transform leftTile;
-        public Transform rightTile;
-        public Vector3 leftPos;
-        public Vector3 rightPos;
-        public int safeSide; // 0 = Izquierda firme, 1 = Derecha firme
-        public bool leftBroken;
-        public bool rightBroken;
-    }
-
-    sealed class MazeSentinel3D
-    {
-        public Transform transform;
-        public Vector3 pointA;
-        public Vector3 pointB;
-        public float speed;
-        public float phase;
-    }
-
-    sealed class SacredBrazier3D
-    {
-        public Transform root;
-        public Transform flameObj;
-        public Vector3 worldPos;
-        public bool isLit;
-        public float burnTimer;
-    }
-
     readonly List<FestivalParticipant> participants = new List<FestivalParticipant>();
     readonly List<FestivalBooth> booths = new List<FestivalBooth>();
     readonly List<AnimatedTownsperson> townspeople = new List<AnimatedTownsperson>();
     readonly List<FiestaCollectible> collectibles = new List<FiestaCollectible>();
     readonly List<FireworkSpark3D> fireworkSparks = new List<FireworkSpark3D>();
     readonly List<MinimapBlip> radarBlipsBuffer = new List<MinimapBlip>();
-
-    // Listas de elementos 3D de cada minijuego activo
-    readonly List<Transform> arenaSpawnedObjects = new List<Transform>();
-    readonly List<Transform> arenaBonusStars = new List<Transform>();
-    readonly List<FallingPinata3D> fallingPinatas = new List<FallingPinata3D>();
-    readonly List<GlassBridgePair3D> bridgePairs = new List<GlassBridgePair3D>();
-    readonly List<MazeSentinel3D> mazeSentinels = new List<MazeSentinel3D>();
-    readonly List<SacredBrazier3D> sacredBraziers = new List<SacredBrazier3D>();
 
     // Volúmenes de colisión sólida 2D (XZ) para impedir que los personajes atraviesen paredes, casas, muros o tarimas
     readonly List<Rect> plazaSolidRects = new List<Rect>();
@@ -174,17 +128,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     Transform ferrisWheelRotor;
     Transform carouselRotor;
 
-    // Objetos específicos de minijuegos 3D
-    Transform sweeperPivot3D;
-    Transform sweeperArmLow3D;
-    Transform sweeperArmHigh3D;
-    float sweeperAngle = 0f;
-    Transform bridgeGoalPlatform3D;
-    float bridgeRevealTimer = 0f;
-    Transform floatingCrown3D;
-    int crownHolderPlayerIdx = -1; // -1 = libre en la arena, 0 = J1 Heleuterio, 1 = J2 Silverio
-    float crownTickTimer = 0f;
-    float pinataSpawnTimer = 0f;
     float nextFireworkTimer = 0.8f;
 
     FiestaGameMode currentMode = FiestaGameMode.Rivales_2J;
@@ -192,19 +135,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     string statusMessage = "¡BIENVENIDOS AL NIVEL 1: LA GRAN FIESTA DE PUCARANI! Dos jugadores con cámaras independientes. Supera los juegos tradicionales y habla con Padre Justino para avanzar al Nivel 2.";
     float statusTimer = 6.5f;
 
-    // Estado del Minijuego 3D en Tiempo Real
-    bool minigameActive = false;
-    FestivalBooth activeBooth;
-    float minigameElapsed = 0f;
-    float minigameTimeLimit = 35f;
-
-    // Puntuaciones en vivo (0=Heleuterio J1, 1=Silverio J2, 2=Lucía Eq1, 3=Mateo Eq2)
-    int[] liveScores = new int[4];
-    int[] liveHits = new int[4];
-    int[] liveErrors = new int[4];
-    int[] liveBonus = new int[4];
-    string liveFeedbackP1 = "¡Salta con [ESPACIO] y usa [SHIFT IZQ] para impulso!";
-    string liveFeedbackP2 = "¡Salta con [ENTER] y usa [SHIFT DER] para impulso!";
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void RegisterFiestaSceneHook()
@@ -651,17 +581,17 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             new
             {
                 id = 0,
-                title = "MINIJUEGO 1: EL SAPO DE LA SUERTE",
-                subtitle = "¡Apunta dirección, regula la fuerza oscilante y lanza fichas a la Boca del Sapo Dorado!",
-                npc = "Don Braulio (Maestro del Sapo)",
+                title = "LA PUNTERÍA DEL CICLISTA",
+                subtitle = "Lanza las fichas al blanco decorado con la chakana",
+                npc = "Don Braulio (Maestro de Puntería)",
                 pos = new Vector3(-34f, 0f, -18f),
                 col = new Color(1.0f, 0.78f, 0.16f)
             },
             new
             {
                 id = 1,
-                title = "MINIJUEGO 2: ¡QUE VIVA LA FIESTA! (RITMO)",
-                subtitle = "¡Sigue el compás de los caporales y presiona las notas musicales en el momento exacto!",
+                title = "RITMO DE LOS ANDES",
+                subtitle = "Sigue el compás de zampoña, quena, charango y bombo",
                 npc = "Cholita Kantuta (Reina del Ritmo)",
                 pos = new Vector3(-34f, 0f, 18f),
                 col = new Color(0.95f, 0.22f, 0.62f)
@@ -669,35 +599,35 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             new
             {
                 id = 2,
-                title = "MINIJUEGO 3: EL DESAFÍO DE LOS AROS",
-                subtitle = "¡Calcula el arco de tiro y lanza los aros hacia las botellas de chicha y artesanías tradicionales!",
-                npc = "Amauta Calixto (Maestro de Puntería)",
+                title = "EL DESAFÍO DE LOS AROS",
+                subtitle = "Lanza aros a los objetivos artesanales de la feria",
+                npc = "Amauta Calixto (Maestro de Aros)",
                 pos = new Vector3(34f, 0f, -18f),
                 col = new Color(0.18f, 0.82f, 1.0f)
             },
             new
             {
                 id = 3,
-                title = "MINIJUEGO 4: EL ECO DE LOS ANDES (MEMORIA)",
-                subtitle = "¡Escucha y memoriza la melodía de las 4 zampoñas andinas y repite la secuencia de notas!",
-                npc = "Músico Wari (Guardián de los Sikus)",
+                title = "MEMORIA DE LOS HUANCAS",
+                subtitle = "Recuerda las señales y símbolos de la gran carrera",
+                npc = "Abuela Pascuala (Guardiana de las Señales)",
                 pos = new Vector3(34f, 0f, 18f),
                 col = new Color(0.24f, 0.92f, 0.48f)
             },
             new
             {
                 id = 4,
-                title = "DESAFÍO COOPERATIVO: LAS ANTORCHAS SAGRADAS",
-                subtitle = "¡Tomen el fuego sagrado de la plaza y enciendan los 4 pebeteros antes de que se extinga la llama!",
-                npc = "Caporal Fermín (Guardián del Fuego)",
+                title = "PREPARACIÓN DEL CAMPEÓN",
+                subtitle = "Repara la bicicleta con la herramienta correcta",
+                npc = "Mecánico Fermín (Taller de la Fiesta)",
                 pos = new Vector3(0f, 0f, -4f),
                 col = new Color(1.0f, 0.52f, 0.12f)
             },
             new
             {
                 id = 5,
-                title = "MINIJUEGO 5: LA PRUEBA DEL EKEKO (AGILIDAD)",
-                subtitle = "¡Recolecta las miniaturas de la abundancia del Ekeko en la arena esquivando los torbellinos andinos!",
+                title = "OFRENDA A LA PACHAMAMA (COOPERATIVO)",
+                subtitle = "Los dos jugadores entregan la ofrenda por turnos",
                 npc = "Abuelo Ekeko (Dador de Fortuna)",
                 pos = new Vector3(0f, 0f, 32f),
                 col = new Color(0.72f, 0.28f, 1.0f)
@@ -766,11 +696,15 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             Part(bRoot, PrimitiveType.Sphere, "Luminaria_Puesto", new Vector3(0f, 4.4f, -4.0f), Vector3.one * 0.65f, new Color(1f, 0.88f, 0.40f));
 
             // Utilería cultural 3D específica para cada uno de los 6 desafíos
-            if (d.id == 0) // El Sapo de la Suerte
+            if (d.id == 0) // La puntería del ciclista: blanco decorado con motivos andinos
             {
-                Part(bRoot, PrimitiveType.Cube, "Cajon_Sapo", new Vector3(0f, 1.85f, -4.2f), new Vector3(2.2f, 0.4f, 1.2f), new Color(0.38f, 0.22f, 0.12f));
-                Part(bRoot, PrimitiveType.Sphere, "Sapo_Dorado_Cuerpo", new Vector3(0f, 2.2f, -4.2f), new Vector3(0.6f, 0.45f, 0.7f), new Color(1f, 0.85f, 0.22f));
-                Part(bRoot, PrimitiveType.Cube, "Boca_Sapo", new Vector3(0f, 2.28f, -3.9f), new Vector3(0.35f, 0.12f, 0.15f), new Color(0.12f, 0.10f, 0.08f));
+                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Exterior", new Vector3(0f, 3.0f, -4.5f), new Vector3(3.6f, 0.08f, 3.6f), new Color(0.72f, 0.16f, 0.18f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Medio", new Vector3(0f, 3.0f, -4.42f), new Vector3(2.5f, 0.08f, 2.5f), new Color(0.95f, 0.93f, 0.86f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Centro", new Vector3(0f, 3.0f, -4.34f), new Vector3(1.2f, 0.08f, 1.2f), new Color(1f, 0.84f, 0.22f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cube, "Chakana_Blanco", new Vector3(0f, 3.0f, -4.30f), new Vector3(0.5f, 0.12f, 0.06f), new Color(0.20f, 0.10f, 0.06f));
+                Part(bRoot, PrimitiveType.Cylinder, "Soporte_Blanco", new Vector3(0f, 1.5f, -4.6f), new Vector3(0.2f, 1.5f, 0.2f), new Color(0.38f, 0.24f, 0.12f));
+                for (int f = 0; f < 6; f++)
+                    Part(bRoot, PrimitiveType.Cylinder, "Ficha_Muestra_" + f, new Vector3(-1.2f + f * 0.48f, 1.72f, -3.9f), new Vector3(0.3f, 0.04f, 0.3f), new Color(1f, 0.84f, 0.22f));
             }
             else if (d.id == 1) // ¡Que Viva la Fiesta! (Ritmo / Caporales)
             {
@@ -793,10 +727,18 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                     Part(bRoot, PrimitiveType.Cylinder, "Siku_" + zIdx, new Vector3(zx, 1.7f + zh * 0.5f, -4.2f), new Vector3(0.12f, zh * 0.5f, 0.12f), new Color(0.92f, 0.78f, 0.45f));
                 }
             }
-            else if (d.id == 4) // Las Antorchas Sagradas (Cooperativo)
+            else if (d.id == 4) // Preparación del campeón: banco de trabajo con rueda, cuadro y herramientas
             {
-                Part(bRoot, PrimitiveType.Cylinder, "Pebetero_Piedra", new Vector3(0f, 1.8f, -4.2f), new Vector3(1.1f, 0.45f, 1.1f), new Color(0.45f, 0.42f, 0.38f));
-                Part(bRoot, PrimitiveType.Sphere, "Fuego_Sagrado", new Vector3(0f, 2.25f, -4.2f), new Vector3(0.65f, 0.85f, 0.65f), new Color(1f, 0.55f, 0.10f));
+                Part(bRoot, PrimitiveType.Cylinder, "Rueda_Reparacion", new Vector3(-1.9f, 2.9f, -4.4f), new Vector3(1.7f, 0.07f, 1.7f), new Color(0.10f, 0.10f, 0.11f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Llanta_Interior", new Vector3(-1.9f, 2.9f, -4.34f), new Vector3(1.25f, 0.08f, 1.25f), new Color(0.62f, 0.66f, 0.72f), new Vector3(90f, 0f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Eje_Rueda", new Vector3(-1.9f, 2.9f, -4.3f), new Vector3(0.22f, 0.12f, 0.22f), new Color(0.85f, 0.72f, 0.22f), new Vector3(90f, 0f, 0f));
+                for (int sp = 0; sp < 6; sp++)
+                    Part(bRoot, PrimitiveType.Cube, "Radio_" + sp, new Vector3(-1.9f, 2.9f, -4.32f), new Vector3(1.2f, 0.03f, 0.03f), new Color(0.8f, 0.8f, 0.85f), new Vector3(0f, 0f, sp * 30f));
+                Part(bRoot, PrimitiveType.Cube, "Cuadro_Bicicleta_Taller", new Vector3(1.0f, 2.35f, -4.4f), new Vector3(2.0f, 0.12f, 0.12f), new Color(0.82f, 0.18f, 0.20f), new Vector3(0f, 0f, 18f));
+                Part(bRoot, PrimitiveType.Cube, "Cuadro_Tubo2", new Vector3(1.0f, 2.05f, -4.4f), new Vector3(1.4f, 0.12f, 0.12f), new Color(0.82f, 0.18f, 0.20f), new Vector3(0f, 0f, -42f));
+                Part(bRoot, PrimitiveType.Cube, "Llave_Fija", new Vector3(-0.2f, 1.74f, -3.95f), new Vector3(0.9f, 0.08f, 0.14f), new Color(0.65f, 0.68f, 0.75f), new Vector3(0f, 22f, 0f));
+                Part(bRoot, PrimitiveType.Cylinder, "Lata_Aceite", new Vector3(0.9f, 1.85f, -3.95f), new Vector3(0.28f, 0.22f, 0.28f), new Color(0.92f, 0.72f, 0.20f));
+                Part(bRoot, PrimitiveType.Cube, "Destornillador", new Vector3(1.6f, 1.72f, -3.95f), new Vector3(0.7f, 0.07f, 0.07f), new Color(0.88f, 0.40f, 0.30f), new Vector3(0f, -18f, 0f));
             }
             else if (d.id == 5) // La Prueba del Ekeko
             {
@@ -866,6 +808,14 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         {
             Color c = crowdColors[i % crowdColors.Length];
             CreateFestivalNpc(worldRoot, "Público Festivo " + (i + 1), crowdCoords[i], i * 36f, c, new Color(0.95f, 0.85f, 0.40f), false);
+            if (i % 3 == 0 && townspeople.Count > 0)
+            {
+                var wk = townspeople[townspeople.Count - 1];
+                wk.walker = true;
+                wk.walkAxis = (i % 2 == 0) ? Vector3.right : Vector3.forward;
+                wk.walkRange = 3.2f;
+                wk.walkSpeed = 0.55f;
+            }
         }
     }
 
@@ -1228,11 +1178,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
         if (keyboard.escapeKey.wasPressedThisFrame)
         {
-            if (minigameActive)
-            {
-                CompleteActiveFestivalMinigame();
-                return;
-            }
             paused = !paused;
             Time.timeScale = paused ? 0f : 1f;
             return;
@@ -1241,14 +1186,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
         float dt = Time.deltaTime;
         statusTimer = Mathf.Max(0f, statusTimer - dt);
-
-        // Atajos directos 1..6 para iniciar cualquiera de las 6 Arenas 3D
-        if (keyboard.digit1Key.wasPressedThisFrame) { Start3DMinigameArena(booths[0]); return; }
-        if (keyboard.digit2Key.wasPressedThisFrame) { Start3DMinigameArena(booths[1]); return; }
-        if (keyboard.digit3Key.wasPressedThisFrame) { Start3DMinigameArena(booths[2]); return; }
-        if (keyboard.digit4Key.wasPressedThisFrame) { Start3DMinigameArena(booths[3]); return; }
-        if (keyboard.cKey.wasPressedThisFrame)      { Start3DMinigameArena(booths[4]); return; }
-        if (keyboard.digit5Key.wasPressedThisFrame) { Start3DMinigameArena(booths[5]); return; }
 
         // Ambos jugadores se mueven, saltan e impulsan en 3D en todo momento (con su propia cámara)
         UpdateParticipant3DMovementAndCamera(participants[0], keyboard, dt, true);
@@ -1260,14 +1197,9 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         UpdateAnimatedCrowdAndCollectibles(dt);
         UpdateFestiveAttractionsAndFireworks(dt);
 
-        if (minigameActive)
-        {
-            UpdateActive3DMinigameWorld(dt);
-        }
-        else
-        {
-            CheckProximityToBoothsAndStage(keyboard);
-        }
+        // Cada jugador avanza SU propia sesión; entrar a un puesto nunca modifica al otro jugador
+        UpdateMinigameSessions(keyboard, dt);
+        CheckProximityToBoothsAndStage(keyboard);
     }
 
     void UpdateParticipant3DMovementAndCamera(FestivalParticipant fp, Keyboard keyboard, float dt, bool isPlayerOne)
@@ -1305,7 +1237,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             toggleBikePressed = keyboard.mKey.wasPressedThisFrame;
         }
 
-        if (!minigameActive && toggleBikePressed)
+        // Sesión de minijuego PROPIA de este jugador: solo él queda en su puesto; el otro jugador no se ve afectado
+        var sess = sessions[fp.playerIndex & 1];
+        bool locked = sess.IsActive;
+        if (locked) { turn = 0f; forward = 0f; jumpPressed = false; dashPressed = false; toggleBikePressed = false; }
+
+        if (toggleBikePressed)
         {
             fp.mountedOnOptionalBike = !fp.mountedOnOptionalBike;
             if (fp.bikeVisual != null) fp.bikeVisual.gameObject.SetActive(fp.mountedOnOptionalBike);
@@ -1349,7 +1286,20 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         Vector3 moveDir = Quaternion.Euler(0f, fp.headingYaw, 0f) * Vector3.forward;
         fp.worldPos += moveDir * (fp.moveSpeed * dt);
 
-        // Limitar posición a la Arena 3D activa o a la Plaza General y resolver colisiones sólidas contra muros/casas
+        if (locked)
+        {
+            var standBooth = GetBoothById(sess.BoothId);
+            if (standBooth != null)
+            {
+                Vector3 stand = GetSessionStandPos(standBooth, fp.playerIndex);
+                float k = 1f - Mathf.Exp(-6f * dt);
+                fp.worldPos.x = Mathf.Lerp(fp.worldPos.x, stand.x, k);
+                fp.worldPos.z = Mathf.Lerp(fp.worldPos.z, stand.z, k);
+                fp.headingYaw = Mathf.MoveTowardsAngle(fp.headingYaw, 180f, 360f * dt);
+            }
+        }
+
+        // Limitar posición a la plaza y resolver colisiones sólidas contra muros/casas
         ConstrainParticipantPosition(fp);
         ResolveParticipantSolidCollisions(fp, 0.72f);
         fp.worldPos.y = fp.verticalY;
@@ -1377,23 +1327,23 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         // CÁMARA 3D INDIVIDUAL DE CADA JUGADOR (Siempre activa siguiendo a su personaje)
         if (fp.cam != null && fp.cam.gameObject.activeInHierarchy)
         {
-            Vector3 camLocalOffset = minigameActive ? new Vector3(0f, 6.2f, -10.5f) : new Vector3(0f, 5.2f, -9.2f);
+            Vector3 camLocalOffset = locked ? new Vector3(0f, 3.6f, -5.6f) : new Vector3(0f, 5.2f, -9.2f);
             Vector3 camOffset = Quaternion.Euler(0f, fp.headingYaw, 0f) * camLocalOffset;
             Vector3 desiredCam = fp.worldPos + camOffset;
             fp.cam.transform.position = Vector3.Lerp(fp.cam.transform.position, desiredCam, 8.5f * dt);
-            fp.cam.transform.LookAt(fp.worldPos + moveDir * 4.5f + new Vector3(0f, 1.8f, 0f));
+            Vector3 lookAt = fp.worldPos + moveDir * 4.5f + new Vector3(0f, 1.8f, 0f);
+            if (locked)
+            {
+                var lookBooth = GetBoothById(sess.BoothId);
+                if (lookBooth != null) lookAt = new Vector3(fp.worldPos.x, 2.0f, lookBooth.worldPos.z - 4.2f);
+            }
+            fp.cam.transform.LookAt(lookAt);
         }
     }
 
     float GetGroundHeightForParticipant(FestivalParticipant fp)
     {
-        if (minigameActive && activeBooth != null && activeBooth.boothId == 2)
-        {
-            // En el Puente de Cristal 3D, la plataforma elevada está a Y = 6.0m
-            return 6.0f;
-        }
         // En la Plaza Principal: si el jugador sube por la Escalinata Central hacia el Escenario del Padre Justino
-        if (!minigameActive)
         {
             if (Mathf.Abs(fp.worldPos.x) <= 13.5f && fp.worldPos.z >= 46.2f && fp.worldPos.z <= 56.5f)
             {
@@ -1414,7 +1364,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     /// </summary>
     void ResolveParticipantSolidCollisions(FestivalParticipant fp, float radius)
     {
-        List<Rect> activeObstacles = minigameActive ? arenaSolidRects : plazaSolidRects;
+        List<Rect> activeObstacles = plazaSolidRects;
         Vector2 pos = new Vector2(fp.worldPos.x, fp.worldPos.z);
 
         for (int iter = 0; iter < 2; iter++)
@@ -1454,7 +1404,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         }
 
         // Colisión física cuerpo a cuerpo entre Jugador 1 y Jugador 2 (evita que se atraviesen salvo al robar la Corona Real)
-        bool isCrownChase = minigameActive && activeBooth != null && activeBooth.boothId == 5;
+        bool isCrownChase = false;
         if (!isCrownChase && currentMode != FiestaGameMode.Individual_1J && participants.Count >= 2)
         {
             var other = participants[1 - fp.playerIndex];
@@ -1478,52 +1428,18 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     void ConstrainParticipantPosition(FestivalParticipant fp)
     {
-        if (!minigameActive || activeBooth == null)
-        {
-            fp.worldPos.x = Mathf.Clamp(fp.worldPos.x, -50f, 50f);
-            fp.worldPos.z = Mathf.Clamp(fp.worldPos.z, -46f, 55.5f);
-            return;
-        }
-
-        Vector3 center = activeBooth.worldPos;
-        int bId = activeBooth.boothId;
-
-        if (bId == 0) // Arena Circular del Reloj de Fuego (Radio 11m)
-        {
-            Vector2 offset = new Vector2(fp.worldPos.x - center.x, fp.worldPos.z - center.z);
-            if (offset.magnitude > 10.8f)
-            {
-                offset = offset.normalized * 10.8f;
-                fp.worldPos.x = center.x + offset.x;
-                fp.worldPos.z = center.z + offset.y;
-            }
-        }
-        else if (bId == 2) // Pasarela elevada del Puente de Cristal
-        {
-            fp.worldPos.x = Mathf.Clamp(fp.worldPos.x, center.x - 6.5f, center.x + 6.5f);
-            fp.worldPos.z = Mathf.Clamp(fp.worldPos.z, center.z - 12f, center.z + 32f);
-        }
-        else if (bId == 3) // Laberinto de los Centinelas
-        {
-            fp.worldPos.x = Mathf.Clamp(fp.worldPos.x, center.x - 15f, center.x + 15f);
-            fp.worldPos.z = Mathf.Clamp(fp.worldPos.z, center.z - 15f, center.z + 15f);
-        }
-        else
-        {
-            fp.worldPos.x = Mathf.Clamp(fp.worldPos.x, center.x - 16f, center.x + 16f);
-            fp.worldPos.z = Mathf.Clamp(fp.worldPos.z, center.z - 16f, center.z + 16f);
-        }
+        fp.worldPos.x = Mathf.Clamp(fp.worldPos.x, -50f, 50f);
+        fp.worldPos.z = Mathf.Clamp(fp.worldPos.z, -46f, 55.5f);
     }
 
     Vector3 GetCurrentGoalPositionForPlayer(FestivalParticipant fp)
     {
-        if (minigameActive && activeBooth != null)
+        // Meta propia de cada jugador: su puesto activo o el primer desafío que le falta
+        var s = sessions[fp.playerIndex & 1];
+        if (s.IsActive)
         {
-            if (activeBooth.boothId == 2 && bridgeGoalPlatform3D != null)
-                return bridgeGoalPlatform3D.position;
-            if (activeBooth.boothId == 5 && floatingCrown3D != null && floatingCrown3D.gameObject.activeSelf)
-                return floatingCrown3D.position;
-            return activeBooth.worldPos;
+            var activeB = GetBoothById(s.BoothId);
+            if (activeB != null) return activeB.worldPos;
         }
 
         for (int i = 0; i < booths.Count; i++)
@@ -1535,867 +1451,190 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     }
 
     // =========================================================================================
-    // CONSTRUCCIÓN Y LÓGICA EN TIEMPO REAL DE LOS 6 MINIJUEGOS 3D
+    // MINIJUEGOS DE LA FIESTA: UNA SESIÓN INDEPENDIENTE POR JUGADOR
+    // Cada jugador tiene su PlayerMinigameSession (estado, temporizador, puntos, progreso y resultado propios).
+    // No hay teletransportes ni variables globales de "minijuego activo": el otro jugador sigue libre.
     // =========================================================================================
-    public void OpenFestivalBoothByIndex(int index)
+    readonly PlayerMinigameSession[] sessions = { new PlayerMinigameSession(0), new PlayerMinigameSession(1) };
+    readonly PlayerProgress[] progress = { new PlayerProgress(0), new PlayerProgress(1) };
+    readonly CoopLink coopLink = new CoopLink();
+    readonly SessionResult[] lastResult = new SessionResult[2];
+    readonly float[] resultCardTimer = new float[2];
+    readonly int[] lastEventSeen = new int[2];
+    readonly List<SessionFx> sessionFx = new List<SessionFx>();
+    int sessionSeedCounter = 17;
+
+    sealed class SessionFx
     {
-        index = Mathf.Clamp(index, 0, booths.Count - 1);
-        Start3DMinigameArena(booths[index]);
+        public Transform t;
+        public Vector3 from, to;
+        public float life, duration, arc;
     }
 
-    void Start3DMinigameArena(FestivalBooth booth)
+    int ActivePlayerCount { get { return currentMode == FiestaGameMode.Individual_1J ? 1 : 2; } }
+
+    FestivalBooth GetBoothById(int id)
     {
-        if (booth == null) return;
-        ClearDynamicArenaObjects();
+        for (int i = 0; i < booths.Count; i++) if (booths[i].boothId == id) return booths[i];
+        return null;
+    }
 
-        minigameActive = true;
-        activeBooth = booth;
-        minigameElapsed = 0f;
-        crownHolderPlayerIdx = -1;
+    Vector3 GetSessionStandPos(FestivalBooth b, int playerIdx)
+    {
+        float side = ActivePlayerCount == 1 ? 0f : (playerIdx == 0 ? -1.8f : 1.8f);
+        return new Vector3(b.worldPos.x + side, 0f, b.worldPos.z - 1.6f);
+    }
 
-        for (int i = 0; i < 4; i++)
-        {
-            liveScores[i] = 0;
-            liveHits[i] = 0;
-            liveErrors[i] = 0;
-            liveBonus[i] = 0;
-        }
+    /// <summary>Inicia el minijuego del puesto SOLO para el jugador indicado. El otro jugador no se modifica.</summary>
+    public void OpenFestivalBoothForPlayer(int playerIdx, int boothIndex)
+    {
+        if (playerIdx < 0 || playerIdx >= ActivePlayerCount) return;
+        if (boothIndex < 0 || boothIndex >= booths.Count) return;
+        var s = sessions[playerIdx];
+        if (s.IsActive) return;
 
-        for (int i = 0; i < participants.Count; i++)
-        {
-            participants[i].mountedOnOptionalBike = false;
-            participants[i].carryingSacredFlame = false;
-            participants[i].hasActiveQuestion = false;
-            if (participants[i].bikeVisual != null) participants[i].bikeVisual.gameObject.SetActive(false);
-            if (participants[i].crownVisual != null) participants[i].crownVisual.gameObject.SetActive(false);
-            if (participants[i].torchFlameVisual != null) participants[i].torchFlameVisual.gameObject.SetActive(false);
-        }
+        var booth = booths[boothIndex];
+        var kind = (MinigameKind)booth.boothId;
+        s.Begin(kind, sessionSeedCounter++ * 7919 + playerIdx, MinigameInfo.IsCooperative(kind) ? coopLink : null);
+        s.BoothId = booth.boothId;
+        lastEventSeen[playerIdx] = s.EventSeq;
+        resultCardTimer[playerIdx] = 0f;
 
-        // Ocultar temporalmente los portales de la plaza durante la Arena 3D para que no estorben dentro del minijuego
-        for (int i = 0; i < booths.Count; i++)
-        {
-            if (booths[i].root != null) booths[i].root.gameObject.SetActive(false);
-        }
-
-        dynamicArenaRoot = new GameObject("Arena_Dinamica_3D_" + booth.title).transform;
-        dynamicArenaRoot.SetParent(worldRoot, false);
-
-        Vector3 center = booth.worldPos;
-        int bId = booth.boothId;
-
-        if (bId == 0)
-        {
-            // ARENA 1: EL RELOJ DE FUEGO 3D (Brazos giratorios + Estrellas de salto)
-            minigameTimeLimit = 32f;
-            BuildSweeperFireClockArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-4.5f, 0f, -4.5f), center + new Vector3(4.5f, 0f, -4.5f), 0f);
-            liveFeedbackP1 = "¡Salta con [ESPACIO] cuando pase la barra de fuego y recoge estrellas!";
-            liveFeedbackP2 = "¡Salta con [ENTER] cuando pase la barra de fuego y recoge estrellas!";
-        }
-        else if (bId == 1)
-        {
-            // ARENA 2: LLUVIA DE PIÑATAS Y METEOROS 3D
-            minigameTimeLimit = 32f;
-            pinataSpawnTimer = 0.2f;
-            BuildPinataRainArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-5f, 0f, 0f), center + new Vector3(5f, 0f, 0f), 0f);
-            liveFeedbackP1 = "¡Corre hacia las Piñatas Doradas que caen y aléjate de las Bombas Rojas!";
-            liveFeedbackP2 = "¡Rompe más Piñatas Doradas que tu rival antes de que acabe el tiempo!";
-        }
-        else if (bId == 2)
-        {
-            // ARENA 3: EL PUENTE DE CRISTAL EN LAS ALTURAS 3D
-            minigameTimeLimit = 40f;
-            BuildGlassBridgeArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-2.2f, 6.0f, -10.5f), center + new Vector3(2.2f, 6.0f, -10.5f), 0f);
-            liveFeedbackP1 = "¡Fíjate qué baldosas brillan en VERDE y salta con [ESPACIO] hasta la meta!";
-            liveFeedbackP2 = "¡Fíjate qué baldosas brillan en VERDE y salta con [ENTER] hasta la meta!";
-        }
-        else if (bId == 3)
-        {
-            // ARENA 4: LABERINTO DE LOS CENTINELAS 3D
-            minigameTimeLimit = 38f;
-            BuildCrystalMazeArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-12f, 0f, -12f), center + new Vector3(12f, 0f, -12f), 0f);
-            liveFeedbackP1 = "¡Recoge los Ídolos Dorados dentro del laberinto sin tocar a los Centinelas Rojos!";
-            liveFeedbackP2 = "¡Usa [SHIFT DER] para impulsarte y atrapar más Ídolos que Heleuterio!";
-        }
-        else if (bId == 4)
-        {
-            // COOPERACIÓN 3D: LAS ANTORCHAS DEL PADRE JUSTINO
-            minigameTimeLimit = 35f;
-            BuildSacredTorchesArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-4f, 0f, -3f), center + new Vector3(4f, 0f, -3f), 0f);
-            liveFeedbackP1 = "¡Toma fuego del Altar Central y corre a encender los 4 Pebeteros de las esquinas!";
-            liveFeedbackP2 = "¡Enciendan los 4 Pebeteros al mismo tiempo para lograr la Victoria Cooperativa!";
-        }
-        else if (bId == 5)
-        {
-            // GRAN FINAL 3D: CAPTURA LA CORONA REAL DE PUCARANI
-            minigameTimeLimit = 36f;
-            BuildRoyalCrownChaseArena3D(center);
-            TeleportPlayersToArena(center + new Vector3(-6f, 0f, -5f), center + new Vector3(6f, 0f, -5f), 0f);
-            liveFeedbackP1 = "¡Atrapa la Corona Dorada en 3D y mantenla o usa [SHIFT IZQ] para quitársela a Silverio!";
-            liveFeedbackP2 = "¡Atrapa la Corona Dorada en 3D y mantenla o usa [SHIFT DER] para quitársela a Heleuterio!";
-        }
-
+        var fp = participants[playerIdx];
+        fp.mountedOnOptionalBike = false;
+        fp.hasActiveQuestion = false;
+        if (fp.bikeVisual != null) fp.bikeVisual.gameObject.SetActive(false);
         AndeanAudioSystem.Instance?.PlayBikeBell();
     }
 
-    void TeleportPlayersToArena(Vector3 p1Pos, Vector3 p2Pos, float yaw)
+    SessionInput BuildSessionInput(int p, Keyboard kb)
     {
-        if (participants.Count > 0)
+        var inp = new SessionInput();
+        bool solo = currentMode == FiestaGameMode.Individual_1J;
+        if (p == 0)
         {
-            participants[0].worldPos = p1Pos;
-            participants[0].verticalY = p1Pos.y;
-            participants[0].verticalVel = 0f;
-            participants[0].headingYaw = yaw;
-            participants[0].root.position = p1Pos;
+            inp.Up = kb.wKey.wasPressedThisFrame || (solo && kb.upArrowKey.wasPressedThisFrame);
+            inp.Down = kb.sKey.wasPressedThisFrame || (solo && kb.downArrowKey.wasPressedThisFrame);
+            inp.Left = kb.aKey.wasPressedThisFrame || (solo && kb.leftArrowKey.wasPressedThisFrame);
+            inp.Right = kb.dKey.wasPressedThisFrame || (solo && kb.rightArrowKey.wasPressedThisFrame);
+            inp.Action = kb.spaceKey.wasPressedThisFrame || (solo && kb.enterKey.wasPressedThisFrame);
+            inp.Cancel = kb.backspaceKey.wasPressedThisFrame;
         }
-        if (participants.Count > 1)
+        else
         {
-            participants[1].worldPos = p2Pos;
-            participants[1].verticalY = p2Pos.y;
-            participants[1].verticalVel = 0f;
-            participants[1].headingYaw = yaw;
-            participants[1].root.position = p2Pos;
+            inp.Up = kb.upArrowKey.wasPressedThisFrame;
+            inp.Down = kb.downArrowKey.wasPressedThisFrame;
+            inp.Left = kb.leftArrowKey.wasPressedThisFrame;
+            inp.Right = kb.rightArrowKey.wasPressedThisFrame;
+            inp.Action = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.numpad0Key.wasPressedThisFrame;
+            inp.Cancel = kb.deleteKey.wasPressedThisFrame || kb.numpadMinusKey.wasPressedThisFrame;
         }
+        return inp;
     }
 
-    void ClearDynamicArenaObjects()
+    void UpdateMinigameSessions(Keyboard kb, float dt)
     {
-        if (dynamicArenaRoot != null)
+        coopLink.Tick(dt);
+        for (int p = 0; p < ActivePlayerCount; p++)
         {
-            Destroy(dynamicArenaRoot.gameObject);
-            dynamicArenaRoot = null;
+            resultCardTimer[p] = Mathf.Max(0f, resultCardTimer[p] - dt);
+            var s = sessions[p];
+            if (!s.IsActive) continue;
+
+            s.Tick(dt, BuildSessionInput(p, kb));
+
+            if (s.EventSeq != lastEventSeen[p])
+            {
+                lastEventSeen[p] = s.EventSeq;
+                SpawnSessionFx(p, s);
+            }
+
+            if (s.State == SessionState.Finished) CompleteMinigameSession(p);
+            else if (s.State == SessionState.Idle) s.BoothId = -1; // el propio jugador salió del minijuego
         }
-        arenaSpawnedObjects.Clear();
-        arenaBonusStars.Clear();
-        fallingPinatas.Clear();
-        bridgePairs.Clear();
-        mazeSentinels.Clear();
-        sacredBraziers.Clear();
-        arenaSolidRects.Clear();
+        UpdateSessionFx(dt);
     }
 
-    // -----------------------------------------------------------------------------------------
-    // 1. ARENA 3D: EL RELOJ DE FUEGO (BRAZOS GIRATORIOS + ESTRELLAS DE SALTO)
-    // -----------------------------------------------------------------------------------------
-    void BuildSweeperFireClockArena3D(Vector3 center)
+    void CompleteMinigameSession(int p)
     {
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Coliseo_Reloj_Fuego", center + new Vector3(0f, 0.12f, 0f), new Vector3(22f, 0.12f, 22f), new Color(0.28f, 0.12f, 0.24f));
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Borde_Dorado_Coliseo", center + new Vector3(0f, 0.08f, 0f), new Vector3(23.2f, 0.08f, 23.2f), new Color(1f, 0.78f, 0.16f));
+        var s = sessions[p];
+        var r = s.Result;
+        var booth = GetBoothById((int)s.Kind);
+        s.BoothId = -1;
+        if (r == null) { s.Reset(); return; }
 
-        sweeperPivot3D = new GameObject("Pivote_Reloj_Fuego").transform;
-        sweeperPivot3D.SetParent(dynamicArenaRoot, false);
-        sweeperPivot3D.position = center;
-
-        Part(sweeperPivot3D, PrimitiveType.Cylinder, "Torre_Central_Fuego", new Vector3(0f, 1.8f, 0f), new Vector3(1.6f, 1.8f, 1.6f), new Color(1f, 0.82f, 0.18f));
-        RegisterArenaObstacle(center.x, center.z, 1.8f, 1.8f);
-        sweeperArmLow3D = Part(sweeperPivot3D, PrimitiveType.Cube, "Brazo_Fuego_Bajo", new Vector3(0f, 0.55f, 0f), new Vector3(20.5f, 0.42f, 0.42f), new Color(1f, 0.32f, 0.10f));
-        sweeperArmHigh3D = Part(sweeperPivot3D, PrimitiveType.Cube, "Brazo_Laser_Cian", new Vector3(0f, 0.55f, 0f), new Vector3(0.42f, 0.42f, 20.5f), new Color(0.18f, 0.92f, 1f));
-        sweeperAngle = 0f;
-
-        SpawnArenaBonusStars(center, 8, 9.2f, 0.8f);
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // 2. ARENA 3D: LLUVIA DE PIÑATAS Y METEOROS
-    // -----------------------------------------------------------------------------------------
-    void BuildPinataRainArena3D(Vector3 center)
-    {
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Explanada_Pinatas", center + new Vector3(0f, 0.10f, 0f), new Vector3(28f, 0.10f, 28f), new Color(0.32f, 0.14f, 0.38f));
-        for (int i = 0; i < 6; i++)
+        progress[p].Record(r);
+        if (booth != null)
         {
-            SpawnSingleFallingPinata3D(center);
-        }
-    }
-
-    void SpawnSingleFallingPinata3D(Vector3 center)
-    {
-        if (dynamicArenaRoot == null) return;
-        bool isBomb = UnityEngine.Random.value < 0.28f;
-        Vector3 spawnPos = center + new Vector3(UnityEngine.Random.Range(-12.5f, 12.5f), UnityEngine.Random.Range(12f, 18f), UnityEngine.Random.Range(-12.5f, 12.5f));
-
-        var root = new GameObject(isBomb ? "Bomba_Carbon_3D" : "Pinata_Real_3D").transform;
-        root.SetParent(dynamicArenaRoot, false);
-        root.position = spawnPos;
-
-        Color col = isBomb ? new Color(0.95f, 0.16f, 0.16f) : new Color(1f, 0.84f, 0.14f);
-        Part(root, isBomb ? PrimitiveType.Sphere : PrimitiveType.Cube, "Cuerpo", Vector3.zero, Vector3.one * 1.25f, col);
-        // Sombra indicadora en el suelo debajo de la piñata/bomba
-        Part(root, PrimitiveType.Cylinder, "Indicador_Suelo", new Vector3(0f, -spawnPos.y + 0.15f, 0f), new Vector3(2.2f, 0.03f, 2.2f), col);
-
-        fallingPinatas.Add(new FallingPinata3D
-        {
-            transform = root,
-            pos = spawnPos,
-            fallSpeed = UnityEngine.Random.Range(4.8f, 7.5f),
-            isBomb = isBomb,
-            points = isBomb ? -15 : 25
-        });
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // 3. ARENA 3D: EL PUENTE DE CRISTAL EN LAS ALTURAS
-    // -----------------------------------------------------------------------------------------
-    void BuildGlassBridgeArena3D(Vector3 center)
-    {
-        bridgePairs.Clear();
-        bridgeRevealTimer = 2.8f;
-
-        // Plataforma de Salida elevada (Y = 6m)
-        Part(dynamicArenaRoot, PrimitiveType.Cube, "Plataforma_Salida_Puente", center + new Vector3(0f, 5.8f, -10.5f), new Vector3(11f, 0.5f, 5f), new Color(0.28f, 0.22f, 0.42f));
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Pilar_Salida_Izq", center + new Vector3(-4.5f, 2.9f, -10.5f), new Vector3(0.8f, 2.9f, 0.8f), new Color(0.95f, 0.78f, 0.20f));
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Pilar_Salida_Der", center + new Vector3(4.5f, 2.9f, -10.5f), new Vector3(0.8f, 2.9f, 0.8f), new Color(0.95f, 0.78f, 0.20f));
-
-        var rng = new System.Random(Mathf.RoundToInt(Time.time * 100f) + 31);
-        for (int r = 0; r < 6; r++)
-        {
-            float z = center.z - 5.0f + r * 5.2f;
-            Vector3 lPos = new Vector3(center.x - 2.3f, 5.9f, z);
-            Vector3 rPos = new Vector3(center.x + 2.3f, 5.9f, z);
-
-            Transform lTile = Part(dynamicArenaRoot, PrimitiveType.Cube, $"Cristal_Fila{r}_Izq", lPos, new Vector3(3.4f, 0.25f, 3.8f), new Color(0.25f, 0.82f, 1f));
-            Transform rTile = Part(dynamicArenaRoot, PrimitiveType.Cube, $"Cristal_Fila{r}_Der", rPos, new Vector3(3.4f, 0.25f, 3.8f), new Color(0.25f, 0.82f, 1f));
-
-            bridgePairs.Add(new GlassBridgePair3D
-            {
-                leftTile = lTile,
-                rightTile = rTile,
-                leftPos = lPos,
-                rightPos = rPos,
-                safeSide = rng.Next(0, 2),
-                leftBroken = false,
-                rightBroken = false
-            });
+            if (p == 0) { booth.completedByP1 = true; booth.bestScoreP1 = Mathf.Max(booth.bestScoreP1, r.Score); }
+            else { booth.completedByP2 = true; booth.bestScoreP2 = Mathf.Max(booth.bestScoreP2, r.Score); }
         }
 
-        // Plataforma de Meta con el Gran Trofeo Dorado del Puente
-        Vector3 goalPos = new Vector3(center.x, 5.9f, center.z + 27.5f);
-        bridgeGoalPlatform3D = Part(dynamicArenaRoot, PrimitiveType.Cube, "Plataforma_Meta_Puente", goalPos, new Vector3(11f, 0.5f, 6f), new Color(1f, 0.82f, 0.16f));
-        Part(dynamicArenaRoot, PrimitiveType.Sphere, "Trofeo_Cumbre_Cristal", goalPos + new Vector3(0f, 1.8f, 0f), Vector3.one * 1.8f, new Color(1f, 0.90f, 0.20f));
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // 4. ARENA 3D: LABERINTO DE LOS CENTINELAS
-    // -----------------------------------------------------------------------------------------
-    void BuildCrystalMazeArena3D(Vector3 center)
-    {
-        mazeSentinels.Clear();
-        Part(dynamicArenaRoot, PrimitiveType.Cube, "Suelo_Laberinto", center + new Vector3(0f, 0.08f, 0f), new Vector3(30f, 0.08f, 30f), new Color(0.16f, 0.22f, 0.32f));
-
-        // Muros interiores y perimetrales de cristal luminoso con colisión física real
-        Vector3[] wallOffsets =
-        {
-            new Vector3(-6f, 1.5f, -6f), new Vector3(6f, 1.5f, -6f),
-            new Vector3(0f, 1.5f, 0f),
-            new Vector3(-6f, 1.5f, 6f),  new Vector3(6f, 1.5f, 6f)
-        };
-        for (int i = 0; i < wallOffsets.Length; i++)
-        {
-            Vector3 wPos = center + wallOffsets[i];
-            Part(dynamicArenaRoot, PrimitiveType.Cube, "Muro_Cristal_" + i, wPos, new Vector3(7.5f, 3.0f, 1.2f), new Color(0.20f, 0.78f, 0.95f));
-            RegisterArenaObstacle(wPos.x, wPos.z, 7.6f, 1.3f);
-        }
-
-        // Muros verticales laterales del laberinto con colisión sólida
-        Vector3[] vertWallOffsets =
-        {
-            new Vector3(-10.5f, 1.5f, 0f),
-            new Vector3(10.5f, 1.5f, 0f)
-        };
-        for (int i = 0; i < vertWallOffsets.Length; i++)
-        {
-            Vector3 vPos = center + vertWallOffsets[i];
-            Part(dynamicArenaRoot, PrimitiveType.Cube, "Muro_Vertical_Cristal_" + i, vPos, new Vector3(1.2f, 3.0f, 8.0f), new Color(0.32f, 0.88f, 1.0f));
-            RegisterArenaObstacle(vPos.x, vPos.z, 1.3f, 8.1f);
-        }
-
-        // 4 Centinelas Rojos patrullando los pasillos en 3D
-        Vector3[,] patrolRoutes =
-        {
-            { center + new Vector3(-11f, 1.2f, -3f), center + new Vector3(11f, 1.2f, -3f) },
-            { center + new Vector3(11f, 1.2f, 3f),   center + new Vector3(-11f, 1.2f, 3f) },
-            { center + new Vector3(-9f, 1.2f, -10f), center + new Vector3(-9f, 1.2f, 10f) },
-            { center + new Vector3(9f, 1.2f, 10f),   center + new Vector3(9f, 1.2f, -10f) }
-        };
-
-        for (int s = 0; s < 4; s++)
-        {
-            var sent = new GameObject("Centinela_Guardian_" + s).transform;
-            sent.SetParent(dynamicArenaRoot, false);
-            sent.position = patrolRoutes[s, 0];
-            Part(sent, PrimitiveType.Cylinder, "Nucleo_Centinela", Vector3.zero, new Vector3(1.5f, 1.2f, 1.5f), new Color(1f, 0.18f, 0.22f));
-            Part(sent, PrimitiveType.Cube, "Aspa_Laser", Vector3.zero, new Vector3(3.6f, 0.3f, 0.3f), new Color(1f, 0.65f, 0.15f));
-
-            mazeSentinels.Add(new MazeSentinel3D
-            {
-                transform = sent,
-                pointA = patrolRoutes[s, 0],
-                pointB = patrolRoutes[s, 1],
-                speed = 1.35f + s * 0.25f,
-                phase = s * 1.1f
-            });
-        }
-
-        // 10 Ídolos Dorados del Ekeko repartidos por el laberinto
-        SpawnArenaBonusStars(center, 10, 12.5f, 1.0f);
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // 5. COOPERACIÓN 3D: LAS ANTORCHAS DEL PADRE JUSTINO
-    // -----------------------------------------------------------------------------------------
-    void BuildSacredTorchesArena3D(Vector3 center)
-    {
-        sacredBraziers.Clear();
-
-        // Fuente Central de la Llama Eterna
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Altar_Llama_Eterna", center + new Vector3(0f, 0.8f, 0f), new Vector3(3.2f, 0.8f, 3.2f), new Color(0.95f, 0.78f, 0.20f));
-        Part(dynamicArenaRoot, PrimitiveType.Sphere, "Fuego_Sagrado_Central", center + new Vector3(0f, 2.2f, 0f), new Vector3(1.8f, 2.4f, 1.8f), new Color(1f, 0.55f, 0.08f));
-        RegisterArenaObstacle(center.x, center.z, 2.6f, 2.6f);
-
-        Vector3[] corners =
-        {
-            center + new Vector3(-11f, 0f, -11f),
-            center + new Vector3(11f, 0f, -11f),
-            center + new Vector3(-11f, 0f, 11f),
-            center + new Vector3(11f, 0f, 11f)
-        };
-
-        for (int i = 0; i < corners.Length; i++)
-        {
-            var bRoot = new GameObject("Pebetero_Sagrado_" + (i + 1)).transform;
-            bRoot.SetParent(dynamicArenaRoot, false);
-            bRoot.position = corners[i];
-
-            Part(bRoot, PrimitiveType.Cylinder, "Pedestal_Pebetero", new Vector3(0f, 1.0f, 0f), new Vector3(2.0f, 1.0f, 2.0f), new Color(0.45f, 0.38f, 0.52f));
-            RegisterArenaObstacle(corners[i].x, corners[i].z, 1.8f, 1.8f);
-            var flame = Part(bRoot, PrimitiveType.Sphere, "Llama_Pebetero", new Vector3(0f, 2.5f, 0f), new Vector3(1.6f, 2.2f, 1.6f), new Color(0.25f, 0.98f, 0.48f));
-            flame.gameObject.SetActive(false);
-
-            sacredBraziers.Add(new SacredBrazier3D
-            {
-                root = bRoot,
-                flameObj = flame,
-                worldPos = corners[i],
-                isLit = false,
-                burnTimer = 0f
-            });
-        }
-
-        SpawnArenaBonusStars(center, 6, 9.5f, 0.9f);
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // 6. GRAN FINAL 3D: CAPTURA LA CORONA REAL DE PUCARANI
-    // -----------------------------------------------------------------------------------------
-    void BuildRoyalCrownChaseArena3D(Vector3 center)
-    {
-        Part(dynamicArenaRoot, PrimitiveType.Cylinder, "Arena_Real_Campeones", center + new Vector3(0f, 0.10f, 0f), new Vector3(28f, 0.10f, 28f), new Color(0.32f, 0.14f, 0.48f));
-
-        floatingCrown3D = new GameObject("Gran_Corona_Dorada_3D").transform;
-        floatingCrown3D.SetParent(dynamicArenaRoot, false);
-        floatingCrown3D.position = center + new Vector3(0f, 1.4f, 2f);
-        Part(floatingCrown3D, PrimitiveType.Cylinder, "Base_Corona", Vector3.zero, new Vector3(1.8f, 0.45f, 1.8f), new Color(1f, 0.84f, 0.12f));
-        Part(floatingCrown3D, PrimitiveType.Sphere, "Orbe_Real", new Vector3(0f, 0.65f, 0f), Vector3.one * 1.1f, new Color(1f, 0.22f, 0.58f));
-
-        SpawnArenaBonusStars(center, 10, 12f, 1.0f);
-    }
-
-    void SpawnArenaBonusStars(Vector3 center, int count, float radius, float heightY)
-    {
-        arenaBonusStars.Clear();
-        for (int i = 0; i < count; i++)
-        {
-            float rad = (i * (360f / count)) * Mathf.Deg2Rad;
-            Vector3 pos = center + new Vector3(Mathf.Cos(rad) * radius, heightY, Mathf.Sin(rad) * radius);
-            var st = Part(dynamicArenaRoot, PrimitiveType.Sphere, "Estrella_Arena_3D_" + i, pos, Vector3.one * 0.95f, new Color(1f, 0.88f, 0.16f));
-            arenaBonusStars.Add(st);
-        }
-    }
-
-    // =========================================================================================
-    // ACTUALIZACIÓN FÍSICA 3D DE LA ARENA ACTIVA EN TIEMPO REAL
-    // =========================================================================================
-    void UpdateActive3DMinigameWorld(float dt)
-    {
-        minigameElapsed += dt;
-        int bId = activeBooth.boothId;
-        Vector3 center = activeBooth.worldPos;
-        int maxP = currentMode == FiestaGameMode.Individual_1J ? 1 : 2;
-
-        // Recolección de Estrellas/Ídolos 3D presentes en la arena
-        for (int s = arenaBonusStars.Count - 1; s >= 0; s--)
-        {
-            var st = arenaBonusStars[s];
-            if (st == null) { arenaBonusStars.RemoveAt(s); continue; }
-            st.Rotate(0f, 160f * dt, 0f, Space.World);
-
-            for (int p = 0; p < maxP; p++)
-            {
-                var fp = participants[p];
-                if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(st.position.x, st.position.z)) < 2.1f)
-                {
-                    liveScores[p] += 25;
-                    liveHits[p]++;
-                    if (currentMode == FiestaGameMode.Equipos_2vs2) liveScores[p + 2] += 15;
-                    AndeanAudioSystem.Instance?.PlayCoinSound();
-
-                    // Reaparecer estrella en otra posición de la arena
-                    float ang = UnityEngine.Random.Range(0f, 360f) * Mathf.Deg2Rad;
-                    float r = UnityEngine.Random.Range(3.5f, 10.5f);
-                    st.position = center + new Vector3(Mathf.Cos(ang) * r, st.position.y, Mathf.Sin(ang) * r);
-                    if (p == 0) liveFeedbackP1 = "¡+25 PTS por Estrella Dorada atrapada en 3D!";
-                    else liveFeedbackP2 = "¡+25 PTS por Estrella Dorada atrapada en 3D!";
-                }
-            }
-        }
-
-        if (bId == 0)
-        {
-            // 1. EL RELOJ DE FUEGO 3D: Rotar brazos y comprobar si los jugadores saltan por encima
-            float rotSpeed = 75f + minigameElapsed * 3.2f;
-            float prevAngle = sweeperAngle;
-            sweeperAngle += rotSpeed * dt;
-            if (sweeperPivot3D != null) sweeperPivot3D.rotation = Quaternion.Euler(0f, sweeperAngle, 0f);
-
-            for (int p = 0; p < maxP; p++)
-            {
-                var fp = participants[p];
-                Vector2 rel = new Vector2(fp.worldPos.x - center.x, fp.worldPos.z - center.z);
-                if (rel.magnitude > 1.6f && rel.magnitude < 10.5f)
-                {
-                    float playerAng = Mathf.Atan2(rel.x, rel.y) * Mathf.Rad2Deg;
-                    float diff1 = Mathf.Abs(Mathf.DeltaAngle(playerAng, sweeperAngle));
-                    float diff2 = Mathf.Abs(Mathf.DeltaAngle(playerAng, sweeperAngle + 180f));
-                    float diff3 = Mathf.Abs(Mathf.DeltaAngle(playerAng, sweeperAngle + 90f));
-                    float diff4 = Mathf.Abs(Mathf.DeltaAngle(playerAng, sweeperAngle + 270f));
-                    float minDiff = Mathf.Min(Mathf.Min(diff1, diff2), Mathf.Min(diff3, diff4));
-
-                    if (minDiff < 7.5f && fp.hitStunTimer <= 0f)
-                    {
-                        if (fp.verticalY > 0.75f)
-                        {
-                            // ¡Salto limpio sobre el brazo de fuego!
-                            fp.hitStunTimer = 0.45f;
-                            liveScores[p] += 20;
-                            liveBonus[p] += 10;
-                            liveHits[p]++;
-                            AndeanAudioSystem.Instance?.PlaySuccessSound();
-                            if (p == 0) liveFeedbackP1 = "¡SALTO LIMPIO SOBRE EL FUEGO! +20 PTS";
-                            else liveFeedbackP2 = "¡SALTO LIMPIO SOBRE EL FUEGO! +20 PTS";
-                        }
-                        else
-                        {
-                            // Golpeado por el brazo por no saltar a tiempo
-                            fp.hitStunTimer = 0.85f;
-                            fp.verticalVel = 5.5f;
-                            liveErrors[p]++;
-                            liveScores[p] = Mathf.Max(0, liveScores[p] - 5);
-                            AndeanAudioSystem.Instance?.PlayHitSound();
-                            if (p == 0) liveFeedbackP1 = "¡Golpeado por la barra! Salta con [ESPACIO] a tiempo.";
-                            else liveFeedbackP2 = "¡Golpeado por la barra! Salta con [ENTER] a tiempo.";
-                        }
-                    }
-                }
-            }
-        }
-        else if (bId == 1)
-        {
-            // 2. LLUVIA DE PIÑATAS Y METEOROS 3D
-            pinataSpawnTimer -= dt;
-            if (pinataSpawnTimer <= 0f)
-            {
-                pinataSpawnTimer = 0.85f;
-                SpawnSingleFallingPinata3D(center);
-            }
-
-            for (int i = fallingPinatas.Count - 1; i >= 0; i--)
-            {
-                var fpItem = fallingPinatas[i];
-                if (fpItem.transform == null) { fallingPinatas.RemoveAt(i); continue; }
-
-                fpItem.pos.y -= fpItem.fallSpeed * dt;
-                fpItem.transform.position = fpItem.pos;
-                fpItem.transform.Rotate(90f * dt, 140f * dt, 0f, Space.Self);
-
-                bool collected = false;
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(fpItem.pos.x, fpItem.pos.z)) < 2.4f && fpItem.pos.y < 3.2f)
-                    {
-                        if (fpItem.isBomb)
-                        {
-                            liveErrors[p]++;
-                            liveScores[p] = Mathf.Max(0, liveScores[p] - 10);
-                            fp.verticalVel = 6.5f;
-                            AndeanAudioSystem.Instance?.PlayHitSound();
-                            if (p == 0) liveFeedbackP1 = "¡Cuidado! Tocaste una Bomba de Carbón (-10 pts)";
-                            else liveFeedbackP2 = "¡Cuidado! Tocaste una Bomba de Carbón (-10 pts)";
-                        }
-                        else
-                        {
-                            liveScores[p] += 30;
-                            liveHits[p]++;
-                            if (currentMode == FiestaGameMode.Equipos_2vs2) liveScores[p + 2] += 18;
-                            AndeanAudioSystem.Instance?.PlaySuccessSound();
-                            SpawnFireworkBurst3D(fpItem.pos + Vector3.up * 1.5f);
-                            if (p == 0) liveFeedbackP1 = "¡PIÑATA DORADA ROTA EN 3D! +30 PTS";
-                            else liveFeedbackP2 = "¡PIÑATA DORADA ROTA EN 3D! +30 PTS";
-                        }
-                        collected = true;
-                        break;
-                    }
-                }
-
-                if (collected || fpItem.pos.y <= 0.4f)
-                {
-                    Destroy(fpItem.transform.gameObject);
-                    fallingPinatas.RemoveAt(i);
-                }
-            }
-        }
-        else if (bId == 2)
-        {
-            // 3. EL PUENTE DE CRISTAL EN LAS ALTURAS 3D
-            bridgeRevealTimer -= dt;
-            if (bridgeRevealTimer <= -3.2f) bridgeRevealTimer = 1.6f; // Brilla 1.6s cada 4.8s
-            bool revealingSafeTiles = bridgeRevealTimer > 0f;
-
-            for (int r = 0; r < bridgePairs.Count; r++)
-            {
-                var pair = bridgePairs[r];
-                if (pair.leftTile != null && !pair.leftBroken)
-                {
-                    Color c = (revealingSafeTiles && pair.safeSide == 0) ? new Color(0.24f, 1f, 0.48f) : new Color(0.25f, 0.82f, 1f);
-                    pair.leftTile.GetComponent<Renderer>().sharedMaterial.color = c;
-                }
-                if (pair.rightTile != null && !pair.rightBroken)
-                {
-                    Color c = (revealingSafeTiles && pair.safeSide == 1) ? new Color(0.24f, 1f, 0.48f) : new Color(0.25f, 0.82f, 1f);
-                    pair.rightTile.GetComponent<Renderer>().sharedMaterial.color = c;
-                }
-
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (fp.verticalY > 6.6f) continue; // Está saltando en el aire
-
-                    if (!pair.leftBroken && Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(pair.leftPos.x, pair.leftPos.z)) < 1.85f)
-                    {
-                        if (pair.safeSide == 0)
-                        {
-                            if (fp.currentBridgeRow < r)
-                            {
-                                fp.currentBridgeRow = r;
-                                liveScores[p] += 20;
-                                liveHits[p]++;
-                                AndeanAudioSystem.Instance?.PlayCoinSound();
-                                if (p == 0) liveFeedbackP1 = $"¡Cristal Firme superado (Peldaño {r + 1}/6)! +20 PTS";
-                                else liveFeedbackP2 = $"¡Cristal Firme superado (Peldaño {r + 1}/6)! +20 PTS";
-                            }
-                        }
-                        else
-                        {
-                            // Cristal falso: se rompe y devuelve al jugador al inicio del puente
-                            pair.leftBroken = true;
-                            if (pair.leftTile != null) pair.leftTile.gameObject.SetActive(false);
-                            liveErrors[p]++;
-                            fp.currentBridgeRow = -1;
-                            fp.worldPos = center + new Vector3(p == 0 ? -2.2f : 2.2f, 6.0f, -10.5f);
-                            AndeanAudioSystem.Instance?.PlayHitSound();
-                            if (p == 0) liveFeedbackP1 = "¡CRISTAL FRÁGIL ROTO! Regresas al inicio del puente.";
-                            else liveFeedbackP2 = "¡CRISTAL FRÁGIL ROTO! Regresas al inicio del puente.";
-                        }
-                    }
-
-                    if (!pair.rightBroken && Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(pair.rightPos.x, pair.rightPos.z)) < 1.85f)
-                    {
-                        if (pair.safeSide == 1)
-                        {
-                            if (fp.currentBridgeRow < r)
-                            {
-                                fp.currentBridgeRow = r;
-                                liveScores[p] += 20;
-                                liveHits[p]++;
-                                AndeanAudioSystem.Instance?.PlayCoinSound();
-                                if (p == 0) liveFeedbackP1 = $"¡Cristal Firme superado (Peldaño {r + 1}/6)! +20 PTS";
-                                else liveFeedbackP2 = $"¡Cristal Firme superado (Peldaño {r + 1}/6)! +20 PTS";
-                            }
-                        }
-                        else
-                        {
-                            pair.rightBroken = true;
-                            if (pair.rightTile != null) pair.rightTile.gameObject.SetActive(false);
-                            liveErrors[p]++;
-                            fp.currentBridgeRow = -1;
-                            fp.worldPos = center + new Vector3(p == 0 ? -2.2f : 2.2f, 6.0f, -10.5f);
-                            AndeanAudioSystem.Instance?.PlayHitSound();
-                            if (p == 0) liveFeedbackP1 = "¡CRISTAL FRÁGIL ROTO! Regresas al inicio del puente.";
-                            else liveFeedbackP2 = "¡CRISTAL FRÁGIL ROTO! Regresas al inicio del puente.";
-                        }
-                    }
-                }
-            }
-
-            // Comprobar llegada a la Plataforma del Trofeo al final del puente
-            if (bridgeGoalPlatform3D != null)
-            {
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(bridgeGoalPlatform3D.position.x, bridgeGoalPlatform3D.position.z)) < 3.5f)
-                    {
-                        liveScores[p] += 80;
-                        liveBonus[p] += 30;
-                        liveHits[p]++;
-                        AndeanAudioSystem.Instance?.PlaySuccessSound();
-                        CompleteActiveFestivalMinigame();
-                        return;
-                    }
-                }
-            }
-        }
-        else if (bId == 3)
-        {
-            // 4. LABERINTO DE LOS CENTINELAS 3D
-            float t = Time.time;
-            for (int i = 0; i < mazeSentinels.Count; i++)
-            {
-                var ms = mazeSentinels[i];
-                if (ms.transform == null) continue;
-                float pingPong = Mathf.PingPong(t * ms.speed + ms.phase, 1f);
-                ms.transform.position = Vector3.Lerp(ms.pointA, ms.pointB, pingPong);
-                ms.transform.Rotate(0f, 220f * dt, 0f, Space.Self);
-
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (fp.hitStunTimer <= 0f &&
-                        Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(ms.transform.position.x, ms.transform.position.z)) < 2.2f)
-                    {
-                        fp.hitStunTimer = 1.0f;
-                        liveErrors[p]++;
-                        liveScores[p] = Mathf.Max(0, liveScores[p] - 8);
-                        AndeanAudioSystem.Instance?.PlayHitSound();
-                        if (p == 0) liveFeedbackP1 = "¡Detectado por un Centinela! Esquiva sus aspas rojas.";
-                        else liveFeedbackP2 = "¡Detectado por un Centinela! Esquiva sus aspas rojas.";
-                    }
-                }
-            }
-        }
-        else if (bId == 4)
-        {
-            // 5. COOPERACIÓN 3D: LAS ANTORCHAS DEL PADRE JUSTINO
-            for (int p = 0; p < maxP; p++)
-            {
-                var fp = participants[p];
-                // Tomar fuego del Altar Central
-                if (!fp.carryingSacredFlame && Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(center.x, center.z)) < 3.2f)
-                {
-                    fp.carryingSacredFlame = true;
-                    if (fp.torchFlameVisual != null) fp.torchFlameVisual.gameObject.SetActive(true);
-                    AndeanAudioSystem.Instance?.PlayCoinSound();
-                    if (p == 0) liveFeedbackP1 = "¡Antorcha encendida! Corre hacia uno de los 4 Pebeteros de las esquinas.";
-                    else liveFeedbackP2 = "¡Antorcha encendida! Corre hacia uno de los 4 Pebeteros de las esquinas.";
-                }
-            }
-
-            int litCount = 0;
-            for (int i = 0; i < sacredBraziers.Count; i++)
-            {
-                var br = sacredBraziers[i];
-                if (br.isLit)
-                {
-                    br.burnTimer -= dt;
-                    if (br.burnTimer <= 0f)
-                    {
-                        br.isLit = false;
-                        if (br.flameObj != null) br.flameObj.gameObject.SetActive(false);
-                    }
-                    else
-                    {
-                        litCount++;
-                    }
-                }
-
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (fp.carryingSacredFlame && !br.isLit &&
-                        Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(br.worldPos.x, br.worldPos.z)) < 2.8f)
-                    {
-                        br.isLit = true;
-                        br.burnTimer = 18f;
-                        if (br.flameObj != null) br.flameObj.gameObject.SetActive(true);
-                        fp.carryingSacredFlame = false;
-                        if (fp.torchFlameVisual != null) fp.torchFlameVisual.gameObject.SetActive(false);
-
-                        liveScores[p] += 35;
-                        liveHits[p]++;
-                        AndeanAudioSystem.Instance?.PlaySuccessSound();
-                        SpawnFireworkBurst3D(br.worldPos + Vector3.up * 3f);
-                        if (p == 0) liveFeedbackP1 = $"¡Pebetero #{i + 1} encendido (+35 PTS)! Vuelve al centro por más fuego.";
-                        else liveFeedbackP2 = $"¡Pebetero #{i + 1} encendido (+35 PTS)! Vuelve al centro por más fuego.";
-                    }
-                }
-            }
-
-            if (litCount >= 4)
-            {
-                liveBonus[0] += 30;
-                liveBonus[1] += 30;
-                CompleteActiveFestivalMinigame();
-                return;
-            }
-        }
-        else if (bId == 5)
-        {
-            // 6. GRAN FINAL 3D: CAPTURA LA CORONA REAL DE PUCARANI
-            if (crownHolderPlayerIdx == -1 && floatingCrown3D != null)
-            {
-                floatingCrown3D.Rotate(0f, 150f * dt, 0f, Space.World);
-                for (int p = 0; p < maxP; p++)
-                {
-                    var fp = participants[p];
-                    if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(floatingCrown3D.position.x, floatingCrown3D.position.z)) < 2.4f)
-                    {
-                        crownHolderPlayerIdx = p;
-                        floatingCrown3D.gameObject.SetActive(false);
-                        if (fp.crownVisual != null) fp.crownVisual.gameObject.SetActive(true);
-                        liveScores[p] += 25;
-                        liveHits[p]++;
-                        AndeanAudioSystem.Instance?.PlaySuccessSound();
-                        liveFeedbackP1 = p == 0 ? "¡TIENES LA CORONA REAL! Corre para mantenerla (+10 pts/s)" : "¡Silverio tiene la Corona! Alcánzalo con [SHIFT IZQ] para robársela.";
-                        liveFeedbackP2 = p == 1 ? "¡TIENES LA CORONA REAL! Corre para mantenerla (+10 pts/s)" : "¡Heleuterio tiene la Corona! Alcánzalo con [SHIFT DER] para robársela.";
-                        break;
-                    }
-                }
-            }
-            else if (crownHolderPlayerIdx >= 0 && crownHolderPlayerIdx < participants.Count)
-            {
-                crownTickTimer += dt;
-                if (crownTickTimer >= 1.0f)
-                {
-                    crownTickTimer = 0f;
-                    liveScores[crownHolderPlayerIdx] += 10;
-                    if (currentMode == FiestaGameMode.Equipos_2vs2) liveScores[crownHolderPlayerIdx + 2] += 6;
-                }
-
-                // Comprobar si el rival intercepta al portador de la Corona en 3D
-                if (maxP > 1)
-                {
-                    int otherIdx = 1 - crownHolderPlayerIdx;
-                    var holder = participants[crownHolderPlayerIdx];
-                    var chaser = participants[otherIdx];
-                    if (holder.hitStunTimer <= 0f &&
-                        Vector2.Distance(new Vector2(holder.worldPos.x, holder.worldPos.z), new Vector2(chaser.worldPos.x, chaser.worldPos.z)) < 2.2f)
-                    {
-                        if (holder.crownVisual != null) holder.crownVisual.gameObject.SetActive(false);
-                        if (chaser.crownVisual != null) chaser.crownVisual.gameObject.SetActive(true);
-                        crownHolderPlayerIdx = otherIdx;
-                        holder.hitStunTimer = 1.1f;
-                        chaser.hitStunTimer = 0.6f;
-                        liveScores[otherIdx] += 20;
-                        liveHits[otherIdx]++;
-                        AndeanAudioSystem.Instance?.PlaySuccessSound();
-                        liveFeedbackP1 = otherIdx == 0 ? "¡ROBASTE LA CORONA REAL EN 3D! (+20 PTS)" : "¡Silverio te arrebató la Corona! Corre tras él.";
-                        liveFeedbackP2 = otherIdx == 1 ? "¡ROBASTE LA CORONA REAL EN 3D! (+20 PTS)" : "¡Heleuterio te arrebató la Corona! Corre tras él.";
-                    }
-                }
-            }
-        }
-
-        if (minigameElapsed >= minigameTimeLimit)
-        {
-            CompleteActiveFestivalMinigame();
-        }
-    }
-
-    void CompleteActiveFestivalMinigame()
-    {
-        if (activeBooth == null)
-        {
-            minigameActive = false;
-            ClearDynamicArenaObjects();
-            return;
-        }
-
-        FestivalBooth booth = activeBooth;
-        minigameActive = false;
-        activeBooth = null;
-        ClearDynamicArenaObjects();
-
-        // Volver a mostrar los portales de las 6 Arenas en la Plaza Principal
-        for (int i = 0; i < booths.Count; i++)
-        {
-            if (booths[i].root != null) booths[i].root.gameObject.SetActive(true);
-        }
-
-        for (int i = 0; i < participants.Count; i++)
-        {
-            participants[i].verticalY = 0f;
-            participants[i].verticalVel = 0f;
-            participants[i].worldPos.y = 0f;
-            participants[i].carryingSacredFlame = false;
-            if (participants[i].crownVisual != null) participants[i].crownVisual.gameObject.SetActive(false);
-            if (participants[i].torchFlameVisual != null) participants[i].torchFlameVisual.gameObject.SetActive(false);
-        }
-
-        booth.completedByP1 = true;
-        booth.completedByP2 = true;
-        if (booth.ringIndicator != null)
-        {
-            booth.ringIndicator.GetComponent<Renderer>().sharedMaterial.color = new Color(0.24f, 0.96f, 0.48f);
-        }
-
-        if (currentMode == FiestaGameMode.Individual_1J && liveScores[1] == 0)
-        {
-            liveScores[1] = Mathf.Max(20, Mathf.RoundToInt(liveScores[0] * 0.75f));
-            liveHits[1] = Mathf.Max(1, liveHits[0] - 1);
-        }
-
-        int p1Earned = Mathf.Max(20, liveScores[0]);
-        int p2Earned = Mathf.Max(20, liveScores[1]);
-
-        booth.bestScoreP1 = Mathf.Max(booth.bestScoreP1, p1Earned);
-        booth.bestScoreP2 = Mathf.Max(booth.bestScoreP2, p2Earned);
+        PersistentGameManager.Instance.RecordPlayerMinigameResult(
+            p, "L1_Fiesta_" + r.Kind, MinigameInfo.Title(r.Kind), 0,
+            r.Score, r.Hits, r.Errors, r.Time, r.Medal, MinigameInfo.IsCooperative(r.Kind));
 
         if (currentMode == FiestaGameMode.Equipos_2vs2)
         {
-            PlayerScore p3 = PersistentGameManager.Instance.GetPlayer(2);
-            PlayerScore p4 = PersistentGameManager.Instance.GetPlayer(3);
-            p3.levelScores[2] += Mathf.Max(15, liveScores[2]);
-            p4.levelScores[2] += Mathf.Max(15, liveScores[3]);
-            p3.RecalculateTotal();
-            p4.RecalculateTotal();
+            var mate = PersistentGameManager.Instance.GetPlayer(p + 2);
+            mate.levelScores[0] += r.Score / 2;
+            mate.RecalculateTotal();
         }
 
-        MinigameModality mod = booth.boothId == 4 ? MinigameModality.CooperacionTemporal : MinigameModality.CompetenciaIndividual;
-        MinigameResult res = new MinigameResult
-        {
-            activityId = $"L3_Fiesta_Arena3D_{booth.boothId}",
-            activityTitle = booth.title,
-            levelIndex = 2,
-            modality = mod,
-            p1ScoreEarned = p1Earned,
-            p2ScoreEarned = p2Earned,
-            p1TimeSeconds = Mathf.Max(2f, minigameElapsed),
-            p2TimeSeconds = Mathf.Max(2f, minigameElapsed + (p1Earned >= p2Earned ? 0.5f : -0.5f)),
-            p1ItemsCount = Mathf.Max(1, liveHits[0]),
-            p2ItemsCount = Mathf.Max(1, liveHits[1]),
-            p1Penalties = liveErrors[0] * 5,
-            p2Penalties = liveErrors[1] * 5,
-            p1BonusPoints = liveBonus[0],
-            p2BonusPoints = liveBonus[1],
-            summaryNote = "Arena 3D de la Gran Kermés de Pucarani completada"
-        };
+        lastResult[p] = r;
+        resultCardTimer[p] = 8f;
+        s.Reset();
+        AndeanAudioSystem.Instance?.PlaySuccessChime();
+    }
 
-        PersistentGameManager.Instance.RecordMinigameResult(res, showModal: true);
-        statusMessage = $"¡{booth.title} completado! Camina hacia otra Arena 3D o visita al Padre Justino en el Escenario Principal.";
-        statusTimer = 5.0f;
+    // ---- Efectos 3D de cada jugador (fichas, aros y destellos) ----
+    void SpawnSessionFx(int p, PlayerMinigameSession s)
+    {
+        var fp = participants[p];
+        var booth = GetBoothById((int)s.Kind);
+        if (booth == null || worldRoot == null) return;
+        Color playerCol = p == 0 ? new Color(0.30f, 0.75f, 1f) : new Color(1f, 0.48f, 0.38f);
+        Vector3 hand = fp.worldPos + Vector3.up * 1.7f;
+
+        if (s.Kind == MinigameKind.Punteria || s.Kind == MinigameKind.Aros)
+        {
+            bool isRing = s.Kind == MinigameKind.Aros;
+            float lx = isRing ? s.LastLandX * 2.6f : s.LastThrowCursor * 1.5f;
+            Vector3 target = isRing
+                ? new Vector3(booth.worldPos.x + lx, 2.0f, booth.worldPos.z - 4.2f)
+                : new Vector3(booth.worldPos.x + lx, 2.9f, booth.worldPos.z - 4.25f);
+
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = isRing ? "Aro_Lanzado_J" + (p + 1) : "Ficha_Lanzada_J" + (p + 1);
+            go.transform.SetParent(worldRoot, false);
+            go.transform.localScale = isRing ? new Vector3(0.85f, 0.05f, 0.85f) : new Vector3(0.34f, 0.05f, 0.34f);
+            go.transform.rotation = isRing ? Quaternion.identity : Quaternion.Euler(90f, 0f, 0f);
+            go.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = isRing ? playerCol : new Color(1f, 0.84f, 0.2f) };
+            Destroy(go.GetComponent<Collider>());
+            sessionFx.Add(new SessionFx { t = go.transform, from = hand, to = target, life = 0f, duration = 0.55f, arc = 1.6f });
+        }
+
+        if (s.LastPoints > 0)
+        {
+            SpawnFireworkBurst3D(fp.worldPos + Vector3.up * 3.2f);
+        }
+    }
+
+    void UpdateSessionFx(float dt)
+    {
+        for (int i = sessionFx.Count - 1; i >= 0; i--)
+        {
+            var f = sessionFx[i];
+            if (f.t == null) { sessionFx.RemoveAt(i); continue; }
+            f.life += dt;
+            float u = Mathf.Clamp01(f.life / f.duration);
+            f.t.position = Vector3.Lerp(f.from, f.to, u) + Vector3.up * (f.arc * 4f * u * (1f - u));
+            if (f.life > f.duration + 1.4f)
+            {
+                Destroy(f.t.gameObject);
+                sessionFx.RemoveAt(i);
+            }
+        }
     }
 
     // =========================================================================================
@@ -2409,7 +1648,15 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             var tp = townspeople[i];
             if (tp.root == null) continue;
             float bob = Mathf.Abs(Mathf.Sin(t * tp.bobSpeed + tp.phase)) * 0.22f;
-            tp.root.localPosition = tp.basePos + new Vector3(0f, bob, 0f);
+            Vector3 walkOffset = Vector3.zero;
+            if (tp.walker)
+            {
+                float ph = t * tp.walkSpeed + tp.phase;
+                walkOffset = tp.walkAxis * (Mathf.Sin(ph) * tp.walkRange);
+                float dirSign = Mathf.Cos(ph) >= 0f ? 1f : -1f;
+                tp.root.localRotation = Quaternion.LookRotation(tp.walkAxis * dirSign, Vector3.up);
+            }
+            tp.root.localPosition = tp.basePos + walkOffset + new Vector3(0f, bob, 0f);
         }
 
         for (int i = collectibles.Count - 1; i >= 0; i--)
@@ -2422,6 +1669,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             for (int pIdx = 0; pIdx < maxP; pIdx++)
             {
                 var fp = participants[pIdx];
+                if (sessions[pIdx].IsActive) continue; // quien está en un minijuego no recoge objetos de la plaza
                 if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(col.basePos.x, col.basePos.z)) < 2.5f)
                 {
                     PersistentGameManager.Instance.TryClaimUniqueCollectible(
@@ -2580,27 +1828,26 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         bool interactP1 = keyboard.eKey.wasPressedThisFrame || keyboard.fKey.wasPressedThisFrame;
         bool interactP2 = keyboard.rightCtrlKey.wasPressedThisFrame || keyboard.numpadPeriodKey.wasPressedThisFrame;
 
-        int maxP = currentMode == FiestaGameMode.Individual_1J ? 1 : 2;
-        for (int pIdx = 0; pIdx < maxP; pIdx++)
+        for (int pIdx = 0; pIdx < ActivePlayerCount; pIdx++)
         {
             var fp = participants[pIdx];
+            if (sessions[pIdx].IsActive || fp.hasActiveQuestion) continue;
             bool pressed = pIdx == 0 ? interactP1 : interactP2;
+            if (!pressed) continue;
 
-            if (padreJustinoTransform != null &&
-                Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(0f, 48f)) < 8.5f && pressed)
+            Vector2 pos = new Vector2(fp.worldPos.x, fp.worldPos.z);
+            if (padreJustinoTransform != null && Vector2.Distance(pos, new Vector2(0f, 48f)) < 8.5f)
             {
-                PersistentGameManager.Instance.OpenGrandFinaleCeremony();
+                OpenLevelOnePodium();
                 return;
             }
 
             for (int b = 0; b < booths.Count; b++)
             {
-                var booth = booths[b];
-                float dist = Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(booth.worldPos.x, booth.worldPos.z));
-                if (dist < 6.2f && pressed)
+                if (Vector2.Distance(pos, new Vector2(booths[b].worldPos.x, booths[b].worldPos.z)) < 6.2f)
                 {
-                    Start3DMinigameArena(booth);
-                    return;
+                    OpenFestivalBoothForPlayer(pIdx, b);
+                    break;
                 }
             }
         }
@@ -2620,11 +1867,34 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             var b = booths[i];
             if (b.root != null)
             {
-                string sym = b.boothId == 4 ? "C" : (i + 1).ToString();
+                string sym = b.boothId == 5 ? "C" : (i + 1).ToString();
                 radarBlipsBuffer.Add(new MinimapBlip(b.worldPos, b.themeColor, sym, 1.35f));
             }
         }
     }
+
+    // =========================================================================================
+    // INTERFAZ: UNA TARJETA LIMPIA POR JUGADOR + PANEL DE MINIJUEGO SOLO EN SU PROPIA MITAD DE PANTALLA
+    // =========================================================================================
+    static void Fill(Rect r, Color c) { RealisticEnvironmentGenerator.DrawSolidRect(r, c); }
+    static void Txt(Rect r, string t, int size, TextAnchor a, Color c) { RealisticEnvironmentGenerator.DrawStyledLabel(r, t, size, a, c); }
+
+    static string KeyFor(int p, int dir) // 0 arriba, 1 derecha, 2 abajo, 3 izquierda
+    {
+        if (p == 0) return dir == 0 ? "W" : (dir == 1 ? "D" : (dir == 2 ? "S" : "A"));
+        return dir == 0 ? "↑" : (dir == 1 ? "→" : (dir == 2 ? "↓" : "←"));
+    }
+    static string ActionKey(int p) { return p == 0 ? "ESPACIO" : "ENTER"; }
+    static string CancelKey(int p) { return p == 0 ? "RETROCESO" : "SUPR"; }
+    static string InteractKey(int p) { return p == 0 ? "E" : "CTRL DER"; }
+
+    Rect HalfArea(int p)
+    {
+        if (ActivePlayerCount == 1) return new Rect(320f, 0f, 640f, 720f);
+        return new Rect(p == 0 ? 0f : 640f, 0f, 640f, 720f);
+    }
+
+    static Color PlayerAccent(int p) { return p == 0 ? new Color(0.30f, 0.75f, 1f) : new Color(1f, 0.48f, 0.38f); }
 
     void OnGUI()
     {
@@ -2633,101 +1903,62 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         Matrix4x4 prevMatrix = GUI.matrix;
         GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Screen.width / VirtualW, Screen.height / VirtualH, 1f));
 
-        Color festiveGold = new Color(1.0f, 0.80f, 0.20f, 1f);
-        Color darkPanel = new Color(0.10f, 0.06f, 0.14f, 0.92f);
+        Color gold = new Color(1.0f, 0.80f, 0.20f, 1f);
+        int count = ActivePlayerCount;
 
-        PlayerScore p1 = PersistentGameManager.Instance.GetPlayer(0);
-        PlayerScore p2 = PersistentGameManager.Instance.GetPlayer(1);
+        if (count == 2) Fill(new Rect(VirtualW * 0.5f - 1.5f, 0f, 3f, VirtualH), new Color(0.05f, 0.04f, 0.08f, 0.9f));
 
-        // Línea divisoria entre Cámara 1 (Izquierda: Heleuterio) y Cámara 2 (Derecha: Silverio)
-        if (currentMode != FiestaGameMode.Individual_1J)
+        for (int p = 0; p < count; p++)
         {
-            RealisticEnvironmentGenerator.DrawSolidRect(new Rect(VirtualW * 0.5f - 3f, 0f, 6f, VirtualH), new Color(0.08f, 0.04f, 0.12f, 0.95f));
-            RealisticEnvironmentGenerator.DrawSolidRect(new Rect(VirtualW * 0.5f - 1f, 0f, 2f, VirtualH), festiveGold);
+            DrawFestivalPlayerCard(p);
+            DrawPlayerSessionHud(p);
         }
 
-        // Tarjeta HUD Cámara 1 (Arriba a la izquierda de la pantalla de Heleuterio J1)
-        DrawFestivalPlayerCard(new Rect(12f, 10f, 345f, 96f), participants[0], p1, 0, new Color(0.24f, 0.72f, 1f));
-
-        // Tarjeta HUD Cámara 2 (Arriba a la izquierda de la pantalla de Silverio J2)
-        float rightX = currentMode != FiestaGameMode.Individual_1J ? (VirtualW * 0.5f + 12f) : 368f;
-        DrawFestivalPlayerCard(new Rect(rightX, 10f, 345f, 96f), participants[1], p2, 1, new Color(1f, 0.42f, 0.36f));
-
-        // Panel Superior Derecho compacto con acceso inmediato a los 6 Juegos 3D en Tiempo Real
-        Rect menuBox = new Rect(VirtualW - 252f, 10f, 240f, 204f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(menuBox, "🎆 ARENAS 3D DE LA FIESTA", festiveGold, darkPanel, 11);
-
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 26f, 224f, 24f),
-            "🏆 BENDICIÓN DE PADRE JUSTINO", new Color(0.86f, 0.58f, 0.12f, 0.98f), 11))
+        // Menú compacto superior derecho (sin título ni marcos pesados)
+        if (!paused)
         {
-            int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
-            PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
-        }
-
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 54f, 109f, 24f), "1. EL SAPO", new Color(0.92f, 0.72f, 0.14f, 0.96f), 10))
-            OpenFestivalBoothByIndex(0);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 54f, 110f, 24f), "2. RITMO FIESTA", new Color(0.85f, 0.22f, 0.56f, 0.96f), 10))
-            OpenFestivalBoothByIndex(1);
-
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 82f, 109f, 24f), "3. LOS AROS", new Color(0.16f, 0.68f, 0.92f, 0.96f), 10))
-            OpenFestivalBoothByIndex(2);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 82f, 110f, 24f), "4. ECO ANDES", new Color(0.20f, 0.74f, 0.42f, 0.96f), 10))
-            OpenFestivalBoothByIndex(3);
-
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 110f, 109f, 24f), "C. ANTORCHAS", new Color(0.92f, 0.54f, 0.14f, 0.96f), 10))
-            OpenFestivalBoothByIndex(4);
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 122f, menuBox.y + 110f, 110f, 24f), "5. PRUEBA EKEKO", new Color(0.64f, 0.26f, 0.92f, 0.96f), 10))
-            OpenFestivalBoothByIndex(5);
-
-        string modeBtnLabel = currentMode == FiestaGameMode.Individual_1J
-            ? "MODO: INDIVIDUAL (1J)"
-            : (currentMode == FiestaGameMode.Equipos_2vs2 ? "MODO: 2VS2 (4 JUG. / 2 EQ.)" : "MODO: 2 JUGADORES (2 CÁMARAS)");
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 140f, 224f, 24f), modeBtnLabel, new Color(0.22f, 0.48f, 0.68f, 0.96f), 10))
-        {
-            currentMode = (FiestaGameMode)(((int)currentMode + 1) % 3);
-            PersistentGameManager.Instance.Set2v2TeamMode(currentMode == FiestaGameMode.Equipos_2vs2);
-            ConfigureTwoPlayerCameras();
-        }
-
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(menuBox.x + 8f, menuBox.y + 168f, 224f, 24f), "CLASIFICACIÓN GENERAL [TAB]", new Color(0.32f, 0.38f, 0.64f, 0.96f), 10))
-        {
-            PersistentGameManager.Instance.showLeaderboardOverlay = !PersistentGameManager.Instance.showLeaderboardOverlay;
-        }
-
-        // Si hay un Minijuego 3D activo, mostrar únicamente una barra superior compacta (sin tapar las 2 cámaras 3D)
-        if (minigameActive && activeBooth != null)
-        {
-            DrawCompact3DMinigameHUD(VirtualW, VirtualH);
-        }
-        else
-        {
-            DrawLevel1ObjectiveBanner(VirtualW);
-            DrawNearbyBoothPrompt(VirtualW, VirtualH);
-        }
-
-        // Si un jugador recolectó una Estrella de la Fiesta, dibujar la pregunta ÚNICAMENTE en su propia cámara
-        for (int pIdx = 0; pIdx < participants.Count; pIdx++)
-        {
-            if (participants[pIdx].hasActiveQuestion)
+            Rect mb = new Rect(VirtualW - 214f, 10f, 204f, 24f);
+            if (RealisticEnvironmentGenerator.DrawStyledButton(mb, "🏆 BENDICIÓN DE PADRE JUSTINO", new Color(0.80f, 0.54f, 0.12f, 0.92f), 10))
             {
-                DrawPerCameraFiestaQuestion(participants[pIdx], VirtualW, VirtualH);
+                int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
+                PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
+            }
+            mb.y += 28f;
+            string modeBtnLabel = currentMode == FiestaGameMode.Individual_1J
+                ? "MODO: 1 JUGADOR"
+                : (currentMode == FiestaGameMode.Equipos_2vs2 ? "MODO: 2VS2" : "MODO: 2 JUGADORES");
+            if (RealisticEnvironmentGenerator.DrawStyledButton(mb, modeBtnLabel, new Color(0.20f, 0.42f, 0.60f, 0.92f), 10))
+            {
+                currentMode = (FiestaGameMode)(((int)currentMode + 1) % 3);
+                PersistentGameManager.Instance.Set2v2TeamMode(currentMode == FiestaGameMode.Equipos_2vs2);
+                for (int i = 0; i < sessions.Length; i++) sessions[i].Reset(); // cambio explícito de modo: se cierran las sesiones
+                ConfigureTwoPlayerCameras();
+            }
+            mb.y += 28f;
+            if (RealisticEnvironmentGenerator.DrawStyledButton(mb, "CLASIFICACIÓN [TAB]", new Color(0.28f, 0.34f, 0.58f, 0.92f), 10))
+            {
+                PersistentGameManager.Instance.showLeaderboardOverlay = !PersistentGameManager.Instance.showLeaderboardOverlay;
             }
         }
 
-        Rect helpBox = new Rect(VirtualW * 0.5f - 485f, VirtualH - 36f, 970f, 28f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(helpBox, "", new Color(0.85f, 0.64f, 0.22f, 0.92f), new Color(0.08f, 0.05f, 0.12f, 0.92f));
-        RealisticEnvironmentGenerator.DrawStyledLabel(helpBox,
-            "J1 (Cámara Izq): WASD + [ESPACIO] Saltar + [SHIFT IZQ] Impulso  |  J2 (Cámara Der): FLECHAS + [ENTER] Saltar + [SHIFT DER] Impulso",
-            11, TextAnchor.MiddleCenter, Color.white);
-
-        if (paused)
+        // Pregunta de la fiesta: SOLO en la mitad de pantalla del jugador que recogió la estrella
+        for (int pIdx = 0; pIdx < participants.Count; pIdx++)
         {
-            DrawFiestaPauseMenu(VirtualW, VirtualH);
+            if (participants[pIdx].hasActiveQuestion) DrawPerCameraFiestaQuestion(participants[pIdx], VirtualW, VirtualH);
         }
+
+        if (!sessions[0].IsActive && !sessions[1].IsActive)
+        {
+            Txt(new Rect(VirtualW * 0.5f - 360f, VirtualH - 28f, 720f, 22f),
+                "J1: WASD + E interactuar   ·   J2: Flechas + CTRL DER interactuar   ·   ESC pausa",
+                11, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.82f));
+        }
+
+        if (paused) DrawFiestaPauseMenu(VirtualW, VirtualH);
 
         GUI.matrix = prevMatrix;
 
-        // Minimapa Circular y Brújula en cada una de las 2 cámaras
+        // Minimapa circular y brújula en cada cámara
         if (!paused && participants.Count >= 2)
         {
             PopulateRadarBlips();
@@ -2748,82 +1979,258 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Barra superior e inferior compacta que permite ver el Minijuego 3D en ambas cámaras sin tapar la acción.
-    /// </summary>
-    void DrawCompact3DMinigameHUD(float vw, float vh)
+    void DrawFestivalPlayerCard(int p)
     {
-        Rect banner = new Rect(vw * 0.5f - 275f, 112f, 550f, 92f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(banner, "★ " + activeBooth.title + " ★",
-            activeBooth.themeColor, new Color(0.08f, 0.04f, 0.14f, 0.90f), 12);
+        var ps = PersistentGameManager.Instance.GetPlayer(p);
+        Rect h = HalfArea(p);
+        Rect box = new Rect(h.x + 12f, 10f, 290f, 58f);
+        Color accent = PlayerAccent(p);
+        string head = ps.playerName.ToUpperInvariant();
+        if (currentMode == FiestaGameMode.Equipos_2vs2) head += (p == 0 ? "  +  LUCÍA" : "  +  MATEO");
 
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(banner.x + 12f, banner.y + 26f, banner.width - 24f, 20f),
-            activeBooth.subtitle, 10, TextAnchor.MiddleCenter, new Color(1f, 0.92f, 0.65f));
+        RealisticEnvironmentGenerator.DrawStyledCard(box, head, accent, new Color(0.07f, 0.09f, 0.14f, 0.82f), 11);
+        Txt(new Rect(box.x + 10f, box.y + 24f, 150f, 18f), "★ " + ps.totalScore + " pts", 12, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
+        Txt(new Rect(box.x + 150f, box.y + 24f, 130f, 18f), "🥇" + ps.goldMedals + " 🥈" + ps.silverMedals + " 🥉" + ps.bronzeMedals, 10, TextAnchor.MiddleRight, Color.white);
+        for (int i = 0; i < 5; i++)
+            Fill(new Rect(box.x + 10f + i * 22f, box.y + 46f, 18f, 5f), progress[p].IsDone((MinigameKind)i) ? accent : new Color(1f, 1f, 1f, 0.16f));
+        Fill(new Rect(box.x + 10f + 5 * 22f + 8f, box.y + 46f, 18f, 5f), progress[p].IsDone(MinigameKind.OfrendaCoop) ? new Color(1f, 0.84f, 0.25f) : new Color(1f, 1f, 1f, 0.16f));
+    }
 
-        float rem = Mathf.Max(0f, minigameTimeLimit - minigameElapsed);
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(banner.x + 12f, banner.y + 46f, banner.width - 24f, 20f),
-            $"HELEUTERIO (J1): {liveScores[0]} PTS   |   TIEMPO: {rem:0.0}s   |   SILVERIO (J2): {liveScores[1]} PTS",
-            12, TextAnchor.MiddleCenter, Color.white);
+    void DrawPlayerSessionHud(int p)
+    {
+        var s = sessions[p];
+        Rect half = HalfArea(p);
+        Color accent = PlayerAccent(p);
+        if (s.IsActive) DrawActiveSessionPanel(p, s, half, accent);
+        else if (resultCardTimer[p] > 0f && lastResult[p] != null) DrawResultCard(p, half, accent);
+        else DrawBoothPrompt(p, half);
+    }
 
-        if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(banner.x + banner.width * 0.5f - 95f, banner.y + 66f, 190f, 22f),
-            "FINALIZAR JUEGO Y GUARDAR", new Color(0.20f, 0.64f, 0.34f, 0.96f), 10))
+    void DrawBoothPrompt(int p, Rect half)
+    {
+        var fp = participants[p];
+        if (fp.hasActiveQuestion) return;
+        Vector2 pos = new Vector2(fp.worldPos.x, fp.worldPos.z);
+        Rect pr = new Rect(half.x + half.width * 0.5f - 250f, 720f - 70f, 500f, 32f);
+
+        if (padreJustinoTransform != null && Vector2.Distance(pos, new Vector2(0f, 48f)) < 8.5f)
         {
-            CompleteActiveFestivalMinigame();
+            if (RealisticEnvironmentGenerator.DrawStyledButton(pr, "🏆 PADRE JUSTINO · COMPLETAR NIVEL 1  [" + InteractKey(p) + "]", new Color(0.88f, 0.62f, 0.14f, 0.95f), 11))
+                OpenLevelOnePodium();
             return;
         }
 
-        // Mensajes de acción en vivo en la parte inferior de cada cámara
-        Rect fb1 = new Rect(20f, vh - 72f, 440f, 28f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(fb1, "", new Color(0.24f, 0.72f, 1f), new Color(0.08f, 0.05f, 0.14f, 0.88f));
-        RealisticEnvironmentGenerator.DrawStyledLabel(fb1, "J1: " + liveFeedbackP1, 11, TextAnchor.MiddleCenter, new Color(0.68f, 0.92f, 1f));
-
-        if (currentMode != FiestaGameMode.Individual_1J)
+        for (int b = 0; b < booths.Count; b++)
         {
-            Rect fb2 = new Rect(vw * 0.5f + 20f, vh - 72f, 440f, 28f);
-            RealisticEnvironmentGenerator.DrawStyledPanel(fb2, "", new Color(1f, 0.42f, 0.36f), new Color(0.08f, 0.05f, 0.14f, 0.88f));
-            RealisticEnvironmentGenerator.DrawStyledLabel(fb2, "J2: " + liveFeedbackP2, 11, TextAnchor.MiddleCenter, new Color(1f, 0.78f, 0.72f));
+            var booth = booths[b];
+            if (Vector2.Distance(pos, new Vector2(booth.worldPos.x, booth.worldPos.z)) >= 6.2f) continue;
+            var kind = (MinigameKind)booth.boothId;
+            string label = "[" + InteractKey(p) + "]  " + MinigameInfo.Title(kind);
+            if (MinigameInfo.IsCooperative(kind)) label += "  ·  COOPERATIVO (2 jugadores)";
+            else if (progress[p].IsDone(kind)) label += "  ·  ✔ repetir";
+            if (RealisticEnvironmentGenerator.DrawStyledButton(pr, label, booth.themeColor, 11))
+                OpenFestivalBoothForPlayer(p, b);
+            break;
         }
     }
 
-    void DrawFestivalPlayerCard(Rect box, FestivalParticipant fp, PlayerScore ps, int teamIdx, Color borderCol)
+    void OpenLevelOnePodium()
     {
-        string header = currentMode == FiestaGameMode.Equipos_2vs2
-            ? (teamIdx == 0 ? $"EQUIPO 1: {ps.playerName.ToUpperInvariant()} + LUCÍA" : $"EQUIPO 2: {ps.playerName.ToUpperInvariant()} + MATEO")
-            : $"{ps.playerName.ToUpperInvariant()} ({ps.currentRank}° LUGAR GENERAL)";
-
-        RealisticEnvironmentGenerator.DrawStyledCard(box, header, borderCol, new Color(0.08f, 0.10f, 0.15f, 0.88f), 11);
-
-        int completedCount = 0;
-        for (int i = 0; i < booths.Count; i++)
-        {
-            if (teamIdx == 0 ? booths[i].completedByP1 : booths[i].completedByP2) completedCount++;
-        }
-
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 26f, box.width - 20f, 18f),
-            $"DESAFÍOS ANDINOS: {completedCount}/6  |  MEDALLAS: 🥇{ps.goldMedals} 🥈{ps.silverMedals} 🥉{ps.bronzeMedals}", 10, TextAnchor.MiddleLeft, Color.white);
-
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 46f, box.width - 20f, 18f),
-            $"PTS NIVEL 1: {ps.levelScores[0]} PTS  |  ACUMULADO 3 NIVELES: {ps.totalScore} PTS", 10, TextAnchor.MiddleLeft, new Color(1f, 0.88f, 0.35f));
-
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(box.x + 10f, box.y + 66f, box.width - 20f, 18f),
-            $"N1 (Fiesta): {ps.levelScores[0]}  |  N2 (Desafío): {ps.levelScores[1]}  |  N3 (Carrera): {ps.levelScores[2]}", 10, TextAnchor.MiddleLeft, new Color(0.75f, 0.92f, 1f));
+        int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
+        PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
     }
 
-    void DrawLevel1ObjectiveBanner(float vw)
+    void DrawResultCard(int p, Rect half, Color accent)
     {
-        int p1Done = 0, p2Done = 0;
-        for (int i = 0; i < booths.Count; i++)
+        var r = lastResult[p];
+        Rect box = new Rect(half.x + 90f, 720f - 210f, 460f, 150f);
+        RealisticEnvironmentGenerator.DrawStyledCard(box, "RESULTADO · " + MinigameInfo.Title(r.Kind), accent, new Color(0.07f, 0.09f, 0.14f, 0.90f), 11);
+        Txt(new Rect(box.x + 14f, box.y + 34f, box.width - 28f, 24f), r.Score + " puntos   ·   " + r.Hits + " aciertos   ·   " + r.Errors + " errores", 13, TextAnchor.MiddleCenter, Color.white);
+        string medal = r.Medal == 3 ? "🥇 Medalla de oro" : (r.Medal == 2 ? "🥈 Medalla de plata" : (r.Medal == 1 ? "🥉 Medalla de bronce" : "Sin medalla · ¡inténtalo otra vez!"));
+        Txt(new Rect(box.x + 14f, box.y + 62f, box.width - 28f, 26f), medal, 15, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.35f));
+        int done = 0;
+        for (int i = 0; i < 5; i++) if (progress[p].IsDone((MinigameKind)i)) done++;
+        Txt(new Rect(box.x + 14f, box.y + 96f, box.width - 28f, 20f), "Desafíos completados: " + done + "/5   ·   camina a otro puesto cuando quieras", 11, TextAnchor.MiddleCenter, new Color(0.8f, 0.9f, 1f));
+        Fill(new Rect(box.x + 14f, box.yMax - 22f, (box.width - 28f) * Mathf.Clamp01(resultCardTimer[p] / 8f), 3f), accent);
+    }
+
+    void DrawActiveSessionPanel(int p, PlayerMinigameSession s, Rect half, Color accent)
+    {
+        Rect box = new Rect(half.x + 50f, 720f - 292f, 540f, 244f);
+        RealisticEnvironmentGenerator.DrawStyledCard(box, MinigameInfo.Title(s.Kind), accent, new Color(0.07f, 0.09f, 0.14f, 0.90f), 12);
+
+        if (s.State == SessionState.WaitingPartner)
         {
-            if (booths[i].completedByP1) p1Done++;
-            if (booths[i].completedByP2) p2Done++;
+            Txt(new Rect(box.x + 20f, box.y + 60f, box.width - 40f, 70f), "Esperando a tu compañero...\nEsta ofrenda necesita a LOS DOS jugadores", 15, TextAnchor.MiddleCenter, new Color(1f, 0.9f, 0.45f));
+            Txt(new Rect(box.x + 20f, box.yMax - 36f, box.width - 40f, 22f), CancelKey(p) + " para salir", 10, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.7f));
+            return;
         }
-        Rect objBox = new Rect(vw * 0.5f - 320f, 110f, 640f, 52f);
-        RealisticEnvironmentGenerator.DrawStyledPanel(objBox,
-            "🎯 OBJETIVO DEL NIVEL 1: LA GRAN FIESTA DE PUCARANI",
-            new Color(1f, 0.82f, 0.22f, 0.95f), new Color(0.08f, 0.10f, 0.15f, 0.88f), 11);
-        RealisticEnvironmentGenerator.DrawStyledLabel(new Rect(objBox.x + 10f, objBox.y + 24f, objBox.width - 20f, 24f),
-            $"Supera los 6 Desafíos Tradicionales (J1: {p1Done}/6 | J2: {p2Done}/6), suma puntos y recibe la bendición del Padre Justino (Escenario Norte) para avanzar al Taller (Nivel 2).",
-            10, TextAnchor.MiddleCenter, new Color(0.95f, 0.95f, 0.88f));
+
+        float rem = Mathf.Max(0f, s.TimeLimit - s.Elapsed);
+        Txt(new Rect(box.xMax - 190f, box.y + 4f, 180f, 20f), "★ " + s.Score + "    ⏱ " + rem.ToString("0") + "s", 12, TextAnchor.MiddleRight, new Color(1f, 0.9f, 0.45f));
+        float tFrac = Mathf.Clamp01(s.Elapsed / Mathf.Max(0.1f, s.TimeLimit));
+        Fill(new Rect(box.x + 8f, box.y + 26f, box.width - 16f, 3f), new Color(1f, 1f, 1f, 0.12f));
+        Fill(new Rect(box.x + 8f, box.y + 26f, (box.width - 16f) * (1f - tFrac), 3f), accent);
+        Txt(new Rect(box.x + 14f, box.y + 32f, box.width - 28f, 18f), MinigameInfo.Hint(s.Kind), 10, TextAnchor.MiddleCenter, new Color(0.85f, 0.9f, 1f));
+
+        Rect c = new Rect(box.x + 16f, box.y + 54f, box.width - 32f, 130f);
+        switch (s.Kind)
+        {
+            case MinigameKind.Punteria: DrawPunteriaWidget(s, c); break;
+            case MinigameKind.RitmoAndes: DrawRitmoWidget(p, s, c); break;
+            case MinigameKind.Aros: DrawArosWidget(s, c); break;
+            case MinigameKind.Memoria: DrawMemoriaWidget(p, s, c); break;
+            case MinigameKind.Preparacion: DrawPreparacionWidget(p, s, c); break;
+            case MinigameKind.OfrendaCoop: DrawCoopWidget(p, s, c); break;
+        }
+
+        if (s.FeedbackTimer > 0f)
+            Txt(new Rect(box.x + 14f, box.yMax - 52f, box.width - 28f, 22f), s.Feedback, 12, TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.55f));
+        Txt(new Rect(box.x + 14f, box.yMax - 28f, box.width - 28f, 20f), ActionKey(p) + " acción   ·   " + CancelKey(p) + " salir", 10, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.65f));
+    }
+
+    // ---- La puntería del ciclista ----
+    void DrawPunteriaWidget(PlayerMinigameSession s, Rect c)
+    {
+        Rect track = new Rect(c.x + 10f, c.y + 34f, c.width - 20f, 28f);
+        Fill(track, new Color(0.14f, 0.11f, 0.09f, 0.95f));
+        float unit = track.width * 0.5f;
+        float cx = track.x + (s.TargetX * 0.5f + 0.5f) * track.width;
+        Fill(new Rect(cx - 0.45f * unit, track.y, 0.90f * unit, track.height), new Color(0.58f, 0.22f, 0.20f, 0.95f));
+        Fill(new Rect(cx - 0.25f * unit, track.y, 0.50f * unit, track.height), new Color(0.92f, 0.92f, 0.86f, 0.95f));
+        Fill(new Rect(cx - 0.10f * unit, track.y, 0.20f * unit, track.height), new Color(1f, 0.84f, 0.22f, 1f));
+        float mx = track.x + (s.Cursor * 0.5f + 0.5f) * track.width;
+        Fill(new Rect(mx - 2f, track.y - 8f, 4f, track.height + 16f), new Color(0.30f, 0.90f, 1f));
+        Txt(new Rect(c.x, c.y + 70f, 80f, 20f), "FICHAS", 10, TextAnchor.MiddleLeft, new Color(1f, 1f, 1f, 0.75f));
+        for (int i = 0; i < PlayerMinigameSession.PunteriaThrows; i++)
+            Fill(new Rect(c.x + 70f + i * 28f, c.y + 76f, 20f, 10f), i >= s.Throws ? new Color(1f, 0.84f, 0.22f) : new Color(1f, 1f, 1f, 0.14f));
+    }
+
+    // ---- Ritmo de los Andes ----
+    void DrawRitmoWidget(int p, PlayerMinigameSession s, Rect c)
+    {
+        string[] names = { "Zampoña", "Quena", "Charango", "Bombo" };
+        int[] laneDir = { 3, 2, 0, 1 };
+        Color[] cols = { new Color(0.96f, 0.72f, 0.18f), new Color(0.22f, 0.82f, 0.92f), new Color(0.92f, 0.28f, 0.60f), new Color(0.36f, 0.88f, 0.44f) };
+        float laneW = 96f, gap = 8f;
+        float total = 4f * laneW + 3f * gap;
+        float x0 = c.x + (c.width - total) * 0.5f;
+        float hitY = c.y + 86f;
+        for (int lane = 0; lane < 4; lane++)
+        {
+            Rect lr = new Rect(x0 + lane * (laneW + gap), c.y, laneW, 100f);
+            Fill(lr, new Color(1f, 1f, 1f, 0.06f));
+            Txt(new Rect(lr.x, c.y + 104f, laneW, 22f), names[lane] + " [" + KeyFor(p, laneDir[lane]) + "]", 10, TextAnchor.MiddleCenter, cols[lane]);
+        }
+        Fill(new Rect(x0, hitY, total, 3f), new Color(1f, 0.86f, 0.3f));
+        for (int i = 0; i < s.Notes.Count; i++)
+        {
+            var n = s.Notes[i];
+            float dt = n.Time - s.Elapsed;
+            if (dt < -0.4f || dt > 0.8f) continue;
+            float y = hitY - dt * 100f;
+            Color nc = n.State == 1 ? new Color(0.5f, 1f, 0.6f, 0.35f) : (n.State == 2 ? new Color(0.5f, 0.5f, 0.5f, 0.35f) : cols[n.Lane]);
+            Fill(new Rect(x0 + n.Lane * (laneW + gap) + 10f, y - 7f, laneW - 20f, 14f), nc);
+        }
+    }
+
+    // ---- El desafío de los aros ----
+    void DrawArosWidget(PlayerMinigameSession s, Rect c)
+    {
+        Rect field = new Rect(c.x + 8f, c.y, 250f, 126f);
+        Fill(field, new Color(0.18f, 0.12f, 0.08f, 0.95f));
+        for (int i = 0; i < s.Targets.Count; i++)
+        {
+            var t = s.Targets[i];
+            float px = field.x + (t.X * 0.5f + 0.5f) * field.width;
+            float py = field.yMax - t.Y * field.height;
+            float rad = t.Radius * field.width * 0.5f;
+            Fill(new Rect(px - rad, py - rad, rad * 2f, rad * 2f), t.Ringed ? new Color(0.30f, 0.85f, 0.45f, 0.9f) : new Color(0.95f, 0.72f, 0.20f, 0.95f));
+            Txt(new Rect(px - 16f, py - 8f, 32f, 16f), t.Points.ToString(), 9, TextAnchor.MiddleCenter, new Color(0.15f, 0.08f, 0.04f));
+        }
+        float gx = field.x + ((s.Stage == 0 ? s.AngleValue : s.LockedAngle) * 0.5f + 0.5f) * field.width;
+        Fill(new Rect(gx - 1f, field.y, 2f, field.height), new Color(0.30f, 0.90f, 1f));
+        if (s.Stage == 1)
+            Fill(new Rect(field.x, field.yMax - s.PowerValue * field.height - 1f, field.width, 2f), new Color(1f, 1f, 1f));
+        if (s.EventSeq > 0)
+        {
+            float lx = field.x + (s.LastLandX * 0.5f + 0.5f) * field.width;
+            float ly = field.yMax - s.LastLandY * field.height;
+            Fill(new Rect(lx - 3f, ly - 3f, 6f, 6f), new Color(1f, 0.35f, 0.30f));
+        }
+        Txt(new Rect(field.xMax + 14f, c.y + 6f, c.width - field.width - 36f, 24f), "Aros: " + s.RingsLeft, 14, TextAnchor.MiddleLeft, new Color(1f, 0.9f, 0.45f));
+        Txt(new Rect(field.xMax + 14f, c.y + 34f, c.width - field.width - 36f, 40f), s.Stage == 0 ? "① Fija el ÁNGULO\n(línea celeste)" : "② Fija la FUERZA\n(línea blanca)", 11, TextAnchor.UpperLeft, Color.white);
+        Txt(new Rect(field.xMax + 14f, c.y + 82f, c.width - field.width - 36f, 40f), "Los 4 objetivos = bonificación +25", 10, TextAnchor.UpperLeft, new Color(0.8f, 0.9f, 1f));
+    }
+
+    // ---- Memoria de los Huancas ----
+    void DrawMemoriaWidget(int p, PlayerMinigameSession s, Rect c)
+    {
+        string[] names = { "Chakana", "Llama", "Sol", "Bicicleta" };
+        Color[] cols = { new Color(0.96f, 0.72f, 0.18f), new Color(0.22f, 0.82f, 0.92f), new Color(0.95f, 0.45f, 0.22f), new Color(0.36f, 0.88f, 0.44f) };
+        Vector2[] offs = { new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) };
+        Vector2 center = new Vector2(c.x + 140f, c.y + 62f);
+        for (int sym = 0; sym < 4; sym++)
+        {
+            Rect pad = new Rect(center.x + offs[sym].x * 72f - 34f, center.y + offs[sym].y * 44f - 20f, 68f, 40f);
+            bool lit = s.LitSymbol == sym;
+            Fill(new Rect(pad.x - 2f, pad.y - 2f, pad.width + 4f, pad.height + 4f), lit ? Color.white : new Color(1f, 1f, 1f, 0.10f));
+            Fill(pad, lit ? cols[sym] : cols[sym] * 0.40f);
+            Txt(pad, names[sym] + "\n[" + KeyFor(p, sym) + "]", 9, TextAnchor.MiddleCenter, Color.white);
+        }
+        int len = 2 + s.MemRound;
+        string phase = s.MemPhase == 0 ? "Observa la secuencia..." : (s.MemPhase == 1 ? "Tu turno: " + s.MemInputIdx + "/" + len : "Prepárate...");
+        Txt(new Rect(c.x + 290f, c.y + 6f, c.width - 300f, 26f), "Ronda " + Mathf.Min(6, s.MemRound) + "/6", 14, TextAnchor.MiddleLeft, new Color(1f, 0.9f, 0.45f));
+        Txt(new Rect(c.x + 290f, c.y + 38f, c.width - 300f, 24f), phase, 12, TextAnchor.MiddleLeft, Color.white);
+        Txt(new Rect(c.x + 290f, c.y + 68f, c.width - 300f, 24f), "Intentos: " + new string('●', Mathf.Max(0, s.Lives)), 12, TextAnchor.MiddleLeft, new Color(1f, 0.55f, 0.50f));
+    }
+
+    // ---- Preparación del campeón ----
+    void DrawPreparacionWidget(int p, PlayerMinigameSession s, Rect c)
+    {
+        if (s.TaskIdx >= s.Tasks.Count) return;
+        string[] tools = { "Llave", "Bomba y parche", "Aceite", "Destornillador" };
+        Color[] cols = { new Color(0.62f, 0.66f, 0.74f), new Color(0.30f, 0.62f, 0.92f), new Color(0.92f, 0.72f, 0.20f), new Color(0.88f, 0.40f, 0.30f) };
+        Txt(new Rect(c.x, c.y, c.width, 16f), "Avería " + (s.TaskIdx + 1) + "/" + s.Tasks.Count, 10, TextAnchor.MiddleCenter, new Color(0.8f, 0.9f, 1f));
+        Txt(new Rect(c.x, c.y + 16f, c.width, 30f), s.Tasks[s.TaskIdx].Problem.ToUpperInvariant(), 16, TextAnchor.MiddleCenter, new Color(1f, 0.88f, 0.35f));
+        float bonus = Mathf.Clamp01(1f - s.TaskTimer / 3f);
+        Fill(new Rect(c.x + 40f, c.y + 50f, c.width - 80f, 5f), new Color(1f, 1f, 1f, 0.12f));
+        Fill(new Rect(c.x + 40f, c.y + 50f, (c.width - 80f) * bonus, 5f), new Color(1f, 0.84f, 0.25f));
+        float w = (c.width - 30f) / 4f;
+        for (int t = 0; t < 4; t++)
+        {
+            Rect tr = new Rect(c.x + t * (w + 4f), c.y + 66f, w, 58f);
+            Fill(tr, cols[t] * 0.55f);
+            Fill(new Rect(tr.x, tr.y, tr.width, 3f), cols[t]);
+            Txt(tr, "[" + KeyFor(p, t) + "]\n" + tools[t], 10, TextAnchor.MiddleCenter, Color.white);
+        }
+    }
+
+    // ---- Ofrenda a la Pachamama (cooperativo) ----
+    void DrawCoopWidget(int p, PlayerMinigameSession s, Rect c)
+    {
+        float x0 = c.x + 24f;
+        float span = c.width - 48f;
+        for (int i = 0; i < CoopLink.BeatCount; i++)
+        {
+            float x = x0 + i * span / (CoopLink.BeatCount - 1);
+            Color owner = CoopLink.BeatOwner(i) == 0 ? new Color(0.30f, 0.75f, 1f) : new Color(1f, 0.48f, 0.38f);
+            int st = coopLink.BeatState[i];
+            Color col = st == 1 ? new Color(0.35f, 0.95f, 0.50f) : (st == 2 ? new Color(0.55f, 0.15f, 0.15f) : owner);
+            float size = CoopLink.BeatOwner(i) == p ? 24f : 16f;
+            Fill(new Rect(x - size * 0.5f, c.y + 44f - size * 0.5f, size, size), col);
+        }
+        float u = Mathf.Clamp01((coopLink.Clock - CoopLink.FirstBeat) / ((CoopLink.BeatCount - 1) * CoopLink.BeatGap));
+        Fill(new Rect(x0 + u * span - 1.5f, c.y + 20f, 3f, 48f), Color.white);
+
+        int next = -1;
+        for (int i = 0; i < CoopLink.BeatCount; i++)
+            if (coopLink.BeatState[i] == 0 && CoopLink.BeatTime(i) + CoopLink.Window > coopLink.Clock) { next = i; break; }
+        bool mine = next >= 0 && CoopLink.BeatOwner(next) == p;
+        string turn = next < 0 ? "¡Ofrenda completa!" : (mine ? "¡TU TURNO!" : "Turno de tu compañero");
+        Color tc = mine ? new Color(1f, 0.88f, 0.3f) : new Color(0.8f, 0.9f, 1f);
+        Txt(new Rect(c.x, c.y + 80f, c.width, 28f), turn, mine ? 18 : 13, TextAnchor.MiddleCenter, tc);
+        Txt(new Rect(c.x, c.y + 108f, c.width, 20f), "Cadena x" + coopLink.Chain + "  ·  grande = tus golpes", 10, TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.8f));
     }
 
     void DrawPerCameraFiestaQuestion(FestivalParticipant fp, float vw, float vh)
@@ -2848,48 +2255,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 $"{keyHints[i]}  {fp.questionOptions[i]}", new Color(0.20f, 0.44f, 0.68f, 0.96f), 11))
             {
                 AnswerPerCameraFiestaQuestion(fp, i);
-            }
-        }
-    }
-
-    void DrawNearbyBoothPrompt(float vw, float vh)
-    {
-        int maxP = currentMode == FiestaGameMode.Individual_1J ? 1 : 2;
-        for (int pIdx = 0; pIdx < maxP; pIdx++)
-        {
-            var fp = participants[pIdx];
-            float camCenterX = (pIdx == 0 || currentMode == FiestaGameMode.Individual_1J) ? (vw * 0.25f) : (vw * 0.75f);
-            if (currentMode == FiestaGameMode.Individual_1J) camCenterX = vw * 0.5f;
-            string keyHint = pIdx == 0 ? "[E / F]" : "[CTRL DER / PUNTO NUM]";
-
-            if (padreJustinoTransform != null &&
-                Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(0f, 48f)) < 8.5f)
-            {
-                Rect pr = new Rect(camCenterX - 270f, vh - 86f, 540f, 36f);
-                if (RealisticEnvironmentGenerator.DrawStyledButton(pr,
-                    $"🏆 {fp.competitorName.ToUpperInvariant()}: HABLAR CON PADRE JUSTINO — COMPLETAR NIVEL 1 ({keyHint})",
-                    new Color(0.92f, 0.68f, 0.14f, 0.96f), 11))
-                {
-                    int leaderId = PersistentGameManager.Instance.GetOverallChampionPlayerId();
-                    PersistentGameManager.Instance.OpenLevelPodium(0, leaderId, "NIVEL 1: LA GRAN FIESTA DE PUCARANI", "Nivel2_Recoleccion");
-                }
-                continue;
-            }
-
-            for (int b = 0; b < booths.Count; b++)
-            {
-                var booth = booths[b];
-                if (Vector2.Distance(new Vector2(fp.worldPos.x, fp.worldPos.z), new Vector2(booth.worldPos.x, booth.worldPos.z)) < 6.5f)
-                {
-                    Rect pr = new Rect(camCenterX - 270f, vh - 86f, 540f, 36f);
-                    RealisticEnvironmentGenerator.DrawStyledPanel(pr, "", booth.themeColor, new Color(0.08f, 0.05f, 0.12f, 0.95f));
-                    if (RealisticEnvironmentGenerator.DrawStyledButton(pr,
-                        $"★ {fp.competitorName.ToUpperInvariant()}: ENTRAR A {booth.title} ({keyHint}) ★", booth.themeColor, 10))
-                    {
-                        Start3DMinigameArena(booth);
-                    }
-                    break;
-                }
             }
         }
     }

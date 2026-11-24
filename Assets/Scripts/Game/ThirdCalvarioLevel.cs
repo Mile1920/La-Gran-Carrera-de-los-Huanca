@@ -537,7 +537,13 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         // 8. Coleccionables de Montaña y Rocas a lo largo de las calles del Mapa de Blender y la subida al Calvario
         CreateMountainCollectiblesAndRocks();
 
-        // 9. Santuario y Arco Triunfal de la Cumbre del Calvario (Waypoint 7 · Meta del Nivel 1)
+        // 9. Ceremonia y Gran Arco de Salida de Campeones
+        BuildStartingLineCeremony();
+
+        // 10. Puente de Troncos de Montaña (Paso del Barranco Andino)
+        BuildWoodenMountainBridge();
+
+        // 11. Santuario, Arco Triunfal y Podio de Premiación en la Cumbre (Waypoint 7 · Meta Final)
         BuildSummitSanctuary();
     }
 
@@ -728,6 +734,95 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         });
     }
 
+    void BuildStartingLineCeremony()
+    {
+        Vector3 startPos = ExpeditionWaypoints[0];
+        startPos.y = GetWorldElevationAt(startPos.x, startPos.z);
+
+        var archRoot = new GameObject("Arco_Salida_Gran_Carrera").transform;
+        archRoot.SetParent(worldRoot, false);
+        archRoot.position = startPos;
+
+        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.48f, 0.44f, 0.38f), new Vector2(2f, 4f));
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
+        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.85f, 0.22f, 0.18f), new Vector2(4f, 1f));
+
+        float halfW = MountainRoadWidth * 0.52f;
+        Part(archRoot, PrimitiveType.Cube, "Pilar Salida Izq", new Vector3(-halfW, 3.6f, 0f), new Vector3(1.1f, 7.2f, 1.1f), rockMat);
+        Part(archRoot, PrimitiveType.Cube, "Pilar Salida Der", new Vector3(halfW, 3.6f, 0f), new Vector3(1.1f, 7.2f, 1.1f), rockMat);
+        Part(archRoot, PrimitiveType.Cube, "Viga Dintel Salida", new Vector3(0f, 7.0f, 0f), new Vector3(MountainRoadWidth + 2.2f, 0.65f, 0.65f), woodMat);
+
+        Part(archRoot, PrimitiveType.Cube, "Cenefa Aguayo Salida", new Vector3(0f, 6.35f, 0f), new Vector3(MountainRoadWidth + 1.8f, 0.85f, 0.12f), aguayoMat);
+        var sign = Part(archRoot, PrimitiveType.Cube, "Cartel Salida", new Vector3(0f, 7.65f, 0f), new Vector3(10.5f, 1.1f, 0.18f), woodMat);
+        AddWorldLabel(sign, "★ GRAN CARRERA DE LOS HUANCAS · SALIDA DE CAMPEONES ★\nHELEUTERIO (J1) vs SILVERIO (J2)", 1.8f, new Color(1f, 0.92f, 0.55f));
+
+        Part(archRoot, PrimitiveType.Cube, "Cajon Salida J1", new Vector3(-2.8f, 0.05f, 2.5f), new Vector3(2.6f, 0.02f, 4.2f), new Color(0.18f, 0.55f, 0.95f, 0.75f));
+        Part(archRoot, PrimitiveType.Cube, "Cajon Salida J2", new Vector3(2.8f, 0.05f, 2.5f), new Vector3(2.6f, 0.02f, 4.2f), new Color(0.95f, 0.28f, 0.22f, 0.75f));
+
+        Color[] flagColors = { new Color(0.95f, 0.2f, 0.2f), new Color(0.98f, 0.75f, 0.1f), new Color(0.18f, 0.72f, 0.35f), new Color(0.2f, 0.5f, 0.95f) };
+        for (int i = 0; i < 6; i++)
+        {
+            float zOffset = -12f + i * 5.0f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Part(archRoot, PrimitiveType.Cylinder, "Poste Banderin", new Vector3(side * (halfW + 1.2f), 2.2f, zOffset), new Vector3(0.12f, 2.2f, 0.12f), woodMat);
+                Part(archRoot, PrimitiveType.Cube, "Banderin", new Vector3(side * (halfW + 1.2f), 4.1f, zOffset), new Vector3(0.04f, 0.45f, 0.95f), flagColors[i % flagColors.Length]);
+            }
+        }
+    }
+
+    void BuildWoodenMountainBridge()
+    {
+        Vector3 pA = ExpeditionWaypoints[3];
+        Vector3 pB = ExpeditionWaypoints[4];
+        Vector3 bridgeCenter = Vector3.Lerp(pA, pB, 0.45f);
+        bridgeCenter.y = GetWorldElevationAt(bridgeCenter.x, bridgeCenter.z) + 1.2f;
+
+        var bridgeRoot = new GameObject("Puente_Madera_Calvario").transform;
+        bridgeRoot.SetParent(worldRoot, false);
+        bridgeRoot.position = bridgeCenter;
+
+        Vector3 dir = (pB - pA).normalized;
+        if (dir.sqrMagnitude > 0.001f) bridgeRoot.rotation = Quaternion.LookRotation(dir, Vector3.up);
+
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 4f));
+        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.46f, 0.40f, 0.35f), new Vector2(3f, 3f));
+
+        float bridgeLength = 26f;
+        float bridgeWidth = MountainRoadWidth * 0.92f;
+
+        Part(bridgeRoot, PrimitiveType.Cube, "Estribo Roca Sur", new Vector3(0f, -1.8f, -bridgeLength * 0.52f), new Vector3(bridgeWidth + 3.0f, 4.0f, 3.5f), rockMat);
+        Part(bridgeRoot, PrimitiveType.Cube, "Estribo Roca Norte", new Vector3(0f, -1.8f, bridgeLength * 0.52f), new Vector3(bridgeWidth + 3.0f, 4.0f, 3.5f), rockMat);
+
+        float[] beamX = { -bridgeWidth * 0.42f, -bridgeWidth * 0.14f, bridgeWidth * 0.14f, bridgeWidth * 0.42f };
+        for (int i = 0; i < beamX.Length; i++)
+        {
+            Part(bridgeRoot, PrimitiveType.Cylinder, "Viga Tronco " + i, new Vector3(beamX[i], -0.45f, 0f), new Vector3(0.55f, bridgeLength * 0.5f, 0.55f), woodMat, new Vector3(90f, 0f, 0f));
+        }
+
+        int plankCount = Mathf.CeilToInt(bridgeLength / 0.85f);
+        for (int p = 0; p < plankCount; p++)
+        {
+            float pz = -bridgeLength * 0.5f + p * 0.85f;
+            Part(bridgeRoot, PrimitiveType.Cube, "Tablon " + p, new Vector3(0f, 0f, pz), new Vector3(bridgeWidth, 0.18f, 0.75f), woodMat);
+        }
+
+        for (int side = -1; side <= 1; side += 2)
+        {
+            float bx = side * (bridgeWidth * 0.5f - 0.25f);
+            Part(bridgeRoot, PrimitiveType.Cube, "Pasamanos Superior", new Vector3(bx, 1.25f, 0f), new Vector3(0.18f, 0.18f, bridgeLength), woodMat);
+            Part(bridgeRoot, PrimitiveType.Cube, "Pasamanos Medio", new Vector3(bx, 0.65f, 0f), new Vector3(0.15f, 0.15f, bridgeLength), woodMat);
+
+            for (float pz = -bridgeLength * 0.48f; pz <= bridgeLength * 0.48f; pz += 3.2f)
+            {
+                Part(bridgeRoot, PrimitiveType.Cylinder, "Poste Baranda", new Vector3(bx, 0.65f, pz), new Vector3(0.16f, 0.65f, 0.16f), woodMat);
+            }
+        }
+
+        var sign = Part(bridgeRoot, PrimitiveType.Cube, "Cartel Puente", new Vector3(-bridgeWidth * 0.5f - 1.2f, 2.1f, -bridgeLength * 0.5f), new Vector3(1.8f, 0.95f, 0.15f), woodMat);
+        AddWorldLabel(sign, "PUENTE DE LOS ANDES\n★ PASO DE MONTAÑA ★", 1.4f, new Color(1f, 0.88f, 0.45f));
+    }
+
     void BuildSummitSanctuary()
     {
         Vector3 summitPos = ExpeditionWaypoints[ExpeditionWaypoints.Length - 1];
@@ -737,12 +832,51 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         summitArch.SetParent(worldRoot, false);
         summitArch.position = summitPos;
 
-        Part(summitArch, PrimitiveType.Cube, "Capilla del Calvario", new Vector3(0f, 2.8f, 10f), new Vector3(11.5f, 6.2f, 8.5f), new Color(0.92f, 0.84f, 0.70f));
-        Part(summitArch, PrimitiveType.Cube, "Techo Capilla", new Vector3(0f, 6.4f, 10f), new Vector3(12.6f, 1.2f, 9.4f), new Color(0.72f, 0.28f, 0.16f));
-        Part(summitArch, PrimitiveType.Cylinder, "Pilar Meta Izq", new Vector3(-MountainRoadWidth * 0.45f, 3.8f, 0f), new Vector3(0.70f, 3.8f, 0.70f), new Color(1f, 0.84f, 0.18f));
-        Part(summitArch, PrimitiveType.Cylinder, "Pilar Meta Der", new Vector3(MountainRoadWidth * 0.45f, 3.8f, 0f), new Vector3(0.70f, 3.8f, 0.70f), new Color(1f, 0.84f, 0.18f));
-        Part(summitArch, PrimitiveType.Cube, "Arco Meta Final", new Vector3(0f, 7.2f, 0f), new Vector3(MountainRoadWidth + 2.0f, 1.1f, 0.9f), new Color(1f, 0.84f, 0.18f));
-        Part(summitArch, PrimitiveType.Cylinder, "Columna Luz Santuario", new Vector3(0f, 22f, 0f), new Vector3(0.85f, 22f, 0.85f), new Color(1f, 0.88f, 0.22f));
+        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.50f, 0.45f, 0.38f), new Vector2(2f, 3f));
+        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
+        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
+        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.92f, 0.85f, 0.72f), new Vector2(3f, 2f));
+        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.88f, 0.25f, 0.18f), new Vector2(4f, 1f));
+
+        // 1. CAPILLA COLONIAL DEL CALVARIO (Fondo de la cumbre)
+        Part(summitArch, PrimitiveType.Cube, "Capilla del Calvario", new Vector3(0f, 3.8f, 14f), new Vector3(14.5f, 7.6f, 10.5f), adobeMat);
+        Part(summitArch, PrimitiveType.Cube, "Techo Capilla", new Vector3(0f, 8.2f, 14f), new Vector3(15.8f, 1.4f, 11.6f), roofMat);
+        Part(summitArch, PrimitiveType.Cube, "Campanario Capilla", new Vector3(0f, 10.8f, 10.5f), new Vector3(3.8f, 4.2f, 3.2f), adobeMat);
+        Part(summitArch, PrimitiveType.Cylinder, "Campana Bronce 1", new Vector3(-0.85f, 10.2f, 10.5f), new Vector3(0.55f, 0.55f, 0.55f), new Color(0.85f, 0.68f, 0.22f));
+        Part(summitArch, PrimitiveType.Cylinder, "Campana Bronce 2", new Vector3(0.85f, 10.2f, 10.5f), new Vector3(0.55f, 0.55f, 0.55f), new Color(0.85f, 0.68f, 0.22f));
+
+        Part(summitArch, PrimitiveType.Cube, "Cruz Base", new Vector3(0f, 0.75f, 6.5f), new Vector3(1.8f, 1.5f, 1.8f), rockMat);
+        Part(summitArch, PrimitiveType.Cube, "Cruz Mastil", new Vector3(0f, 3.2f, 6.5f), new Vector3(0.45f, 3.6f, 0.45f), rockMat);
+        Part(summitArch, PrimitiveType.Cube, "Cruz Travesaño", new Vector3(0f, 3.8f, 6.5f), new Vector3(2.2f, 0.45f, 0.45f), rockMat);
+
+        // 2. ARCO TRIUNFAL DE LLEGADA / META FINAL
+        float halfW = MountainRoadWidth * 0.52f;
+        Part(summitArch, PrimitiveType.Cube, "Pilar Meta Izq", new Vector3(-halfW, 4.2f, 0f), new Vector3(1.2f, 8.4f, 1.2f), rockMat);
+        Part(summitArch, PrimitiveType.Cube, "Pilar Meta Der", new Vector3(halfW, 4.2f, 0f), new Vector3(1.2f, 8.4f, 1.2f), rockMat);
+        Part(summitArch, PrimitiveType.Cube, "Viga Meta Dintel", new Vector3(0f, 8.2f, 0f), new Vector3(MountainRoadWidth + 2.4f, 0.85f, 0.75f), woodMat);
+        Part(summitArch, PrimitiveType.Cube, "Cenefa Aguayo Meta", new Vector3(0f, 7.35f, 0f), new Vector3(MountainRoadWidth + 1.8f, 0.95f, 0.14f), aguayoMat);
+
+        var finishSign = Part(summitArch, PrimitiveType.Cube, "Cartel Meta Final", new Vector3(0f, 9.1f, 0f), new Vector3(11.5f, 1.35f, 0.2f), woodMat);
+        AddWorldLabel(finishSign, "★ META FINAL · SANTUARIO DEL CALVARIO ★\n¡CAMPEÓN DE LA GRAN CARRERA DE PUCARANI!", 2.2f, new Color(1f, 0.94f, 0.45f));
+
+        Part(summitArch, PrimitiveType.Cylinder, "Haz Dorado Cumbre", new Vector3(0f, 24f, 0f), new Vector3(0.95f, 24f, 0.95f), new Color(1f, 0.88f, 0.22f));
+
+        // 3. PODIO DE PREMIACIÓN DE 3 NIVELES
+        var podiumRoot = new GameObject("Podio_Premiacion_Andino").transform;
+        podiumRoot.SetParent(summitArch, false);
+        podiumRoot.localPosition = new Vector3(0f, 0f, 8.5f);
+
+        var p1 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 1 (Oro)", new Vector3(0f, 0.7f, 0f), new Vector3(2.4f, 1.4f, 2.2f), new Color(0.95f, 0.78f, 0.15f));
+        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 1", new Vector3(0f, 1.42f, 0f), new Vector3(2.5f, 0.05f, 2.3f), aguayoMat);
+        AddWorldLabel(p1, "1º LUGAR\nORO", 1.4f, Color.white);
+
+        var p2 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 2 (Plata)", new Vector3(-2.6f, 0.48f, 0f), new Vector3(2.2f, 0.96f, 2.2f), new Color(0.78f, 0.82f, 0.86f));
+        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 2", new Vector3(-2.6f, 0.98f, 0f), new Vector3(2.3f, 0.05f, 2.3f), aguayoMat);
+        AddWorldLabel(p2, "2º LUGAR\nPLATA", 1.4f, Color.white);
+
+        var p3 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 3 (Bronce)", new Vector3(2.6f, 0.33f, 0f), new Vector3(2.2f, 0.66f, 2.2f), new Color(0.76f, 0.52f, 0.28f));
+        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 3", new Vector3(2.6f, 0.68f, 0f), new Vector3(2.3f, 0.05f, 2.3f), aguayoMat);
+        AddWorldLabel(p3, "3º LUGAR\nBRONCE", 1.4f, Color.white);
     }
 
     void SetupMountainCyclists()
@@ -947,6 +1081,36 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         part.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = color };
         Destroy(part.GetComponent<Collider>());
         return part.transform;
+    }
+
+    Transform Part(Transform parent, PrimitiveType type, string name, Vector3 position, Vector3 scale, Material mat, Vector3 rotation = default)
+    {
+        var part = GameObject.CreatePrimitive(type);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = position;
+        part.transform.localScale = scale;
+        part.transform.localEulerAngles = rotation;
+        if (mat != null) part.GetComponent<Renderer>().sharedMaterial = mat;
+        Destroy(part.GetComponent<Collider>());
+        return part.transform;
+    }
+
+    static Transform AddWorldLabel(Transform parent, string label, float y, Color color)
+    {
+        var go = new GameObject("Rotulo_" + label, typeof(TextMesh));
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = new Vector3(0f, y, 0f);
+        var text = go.GetComponent<TextMesh>();
+        text.text = label;
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontSize = 44;
+        text.characterSize = 0.046f;
+        text.fontStyle = FontStyle.Bold;
+        text.anchor = TextAnchor.MiddleCenter;
+        text.alignment = TextAlignment.Center;
+        text.color = color;
+        return go.transform;
     }
 
     void Update()

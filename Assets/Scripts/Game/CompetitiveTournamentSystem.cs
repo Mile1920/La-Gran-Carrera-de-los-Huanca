@@ -855,6 +855,47 @@ public class PersistentGameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Registra el resultado individual de un jugador en un minijuego independiente.
+    /// Permite que J1 y J2 jueguen a su propio ritmo sin bloquear ni interferir con el otro.
+    /// </summary>
+    public void RecordPlayerMinigameResult(int playerId, string activityId, string activityTitle, int levelIndex, int scoreEarned, int hits, int errors, float timeSeconds, int medal, bool isCoop = false)
+    {
+        levelIndex = Mathf.Clamp(levelIndex, 0, 2);
+        playerId = Mathf.Clamp(playerId, 0, 1);
+        PlayerScore p = GetPlayer(playerId);
+        if (p == null) return;
+
+        int net = Mathf.Max(0, scoreEarned);
+        p.levelScores[levelIndex] += net;
+        p.completedChallenges++;
+        if (medal == 1) p.goldMedals++;
+        else if (medal == 2) p.silverMedals++;
+        else if (medal == 3) p.bronzeMedals++;
+        p.RecalculateTotal();
+        UpdateRankings();
+
+        MinigameResult res = new MinigameResult
+        {
+            activityId = activityId,
+            activityTitle = activityTitle,
+            levelIndex = levelIndex,
+            winnerPlayerId = playerId,
+            winnerName = p.playerName,
+            p1ScoreEarned = (playerId == 0) ? net : 0,
+            p2ScoreEarned = (playerId == 1) ? net : 0,
+            p1ItemsCount = (playerId == 0) ? hits : 0,
+            p2ItemsCount = (playerId == 1) ? hits : 0,
+            p1Penalties = (playerId == 0) ? errors : 0,
+            p2Penalties = (playerId == 1) ? errors : 0,
+            p1TimeSeconds = (playerId == 0) ? timeSeconds : 0f,
+            p2TimeSeconds = (playerId == 1) ? timeSeconds : 0f,
+            summaryNote = isCoop ? "Ofrenda a la Pachamama" : ("Medalla: " + (medal == 1 ? "Oro" : medal == 2 ? "Plata" : "Bronce"))
+        };
+        tournamentData.activityHistory.Add(res);
+        SaveSystem.SaveTournament(tournamentData);
+    }
+
     public void OpenLevelPodium(int levelIdx, int raceArrivalWinnerId, string title, string nextSceneName)
     {
         currentLevelIndex = Mathf.Clamp(levelIdx, 0, 2);
