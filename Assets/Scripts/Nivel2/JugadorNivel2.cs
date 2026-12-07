@@ -1,13 +1,9 @@
 using UnityEngine;
-using UnityEngine.Animations;
 using UnityEngine.InputSystem;
-using UnityEngine.Playables;
 
-/// <summary>Local keyboard controller for a bicycle in Level 2 with realistic Flying Bicycle Kick 3D character and individual competitive stats.</summary>
+/// <summary>Controlador local de bicicleta en el Nivel 2 con modelo MTB 3D detallado y personaje Humanoid oficial (Heleuterio / Silverio).</summary>
 public sealed class JugadorNivel2 : MonoBehaviour
 {
-    const string FlyingCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
-
     [SerializeField] int playerNumber = 1;
     [SerializeField] float moveSpeed = 16.5f;
     [SerializeField] float turnSpeed = 145f;
@@ -18,8 +14,6 @@ public sealed class JugadorNivel2 : MonoBehaviour
     float bob;
     Transform rearWheel, frontWheel, pedals, handlebar;
     Transform characterRoot, characterHips;
-    PlayableGraph playableGraph;
-    AnimationClipPlayable clipPlayable;
     ParticleSystem dustTrail;
     float pedalPhase;
     float currentSpeed, speedMultiplier = 1f, speedBoostTime, gravityVelocity, hitCooldown;
@@ -65,103 +59,78 @@ public sealed class JugadorNivel2 : MonoBehaviour
             visual = transform.Find("Bicicleta y ciclista");
         if (visual == null) return;
 
+        EnsureBikeVisualEnhancements();
         visual.localScale = Vector3.one * 1.45f;
 
         rearWheel = visual.Find("Rueda trasera");
         frontWheel = visual.Find("Rueda delantera");
         handlebar = visual.Find("Manubrio");
         pedals = visual.Find("Pedales animados");
-        if (pedals == null) pedals = CreatePedals();
 
-        SetupFlyingCharacter();
-        EnsureBikeVisualEnhancements();
+        SetupCyclistCharacter();
         CreateDustTrail();
     }
 
-    void SetupFlyingCharacter()
+    static void SafeDestroy(Object obj)
     {
-#if UNITY_EDITOR
-        if (characterPrefab == null)
-            characterPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(FlyingCharacterFbxPath);
-        if (characterClip == null)
-        {
-            var assets = UnityEditor.AssetDatabase.LoadAllAssetsAtPath(FlyingCharacterFbxPath);
-            foreach (var asset in assets)
-            {
-                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
-                {
-                    characterClip = clip;
-                    break;
-                }
-            }
-        }
-#endif
-        var existingChar = visual.Find("Personaje Flying");
-        if (existingChar != null)
-        {
-            characterRoot = existingChar;
-        }
-        else if (characterPrefab != null)
-        {
-            var instance = Instantiate(characterPrefab, visual);
-            instance.name = "Personaje Flying";
-            characterRoot = instance.transform;
-            characterRoot.localPosition = new Vector3(0f, 0.55f, -0.1f);
-            characterRoot.localRotation = Quaternion.identity;
-            characterRoot.localScale = Vector3.one;
-        }
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
 
-        if (characterRoot == null) return;
+    void SetupCyclistCharacter()
+    {
+        var legacyChar = visual.Find("Personaje Flying");
+        if (legacyChar != null) SafeDestroy(legacyChar.gameObject);
 
         string[] oldParts = { "Poncho del ciclista", "Rostro", "Sombrero", "Franja de aguayo" };
         foreach (var partName in oldParts)
         {
             var old = visual.Find(partName);
-            if (old != null) old.gameObject.SetActive(false);
+            if (old != null) SafeDestroy(old.gameObject);
         }
 
-        foreach (var col in characterRoot.GetComponentsInChildren<Collider>())
-            Destroy(col);
+        var existingChar = visual.Find("Personaje Ciclista");
+        float targetWorldHeight = 1.78f * 1.45f;
 
-        Bounds bounds = default;
-        bool hasBounds = false;
-        foreach (var r in characterRoot.GetComponentsInChildren<Renderer>())
+        if (existingChar != null)
         {
-            if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-            else bounds.Encapsulate(r.bounds);
+            characterRoot = existingChar;
+            characterRoot.localPosition = new Vector3(0f, 0.25f, -0.22f);
+            characterRoot.localRotation = Quaternion.identity;
+            foreach (var col in characterRoot.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+            RealisticEnvironmentGenerator.NormalizeCharacterHeight(characterRoot, targetWorldHeight);
+            var anim = characterRoot.GetComponent<Animator>();
+            if (anim != null)
+            {
+                anim.applyRootMotion = false;
+                anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            }
+            AndeanCharacterSystem.SetAnimationState(characterRoot, AndeanCharacterSystem.CharacterAnimState.Cycle, 1f);
         }
-        if (hasBounds && bounds.size.y > 0.05f)
+        else
         {
-            float targetHeight = 2.15f;
-            float factor = Mathf.Clamp(targetHeight / bounds.size.y, 0.2f, 6f);
-            characterRoot.localScale = Vector3.one * factor;
+            var spawned = AndeanCharacterSystem.SpawnPlayerPrefab(
+                visual, CompetitorId, targetWorldHeight, AndeanCharacterSystem.CharacterAnimState.Cycle);
+            if (spawned != null)
+            {
+                spawned.name = "Personaje Ciclista";
+                characterRoot = spawned.transform;
+                characterRoot.localPosition = new Vector3(0f, 0.25f, -0.22f);
+                characterRoot.localRotation = Quaternion.identity;
+            }
         }
 
-        Color subtleAccent = playerNumber == 1 ? new Color(.22f, .48f, .92f) : new Color(.92f, .28f, .22f);
-        AndeanCharacterSystem.ApplyStylizedMaterials(characterRoot, CompetitorName, subtleAccent);
+        if (characterRoot == null) return;
 
-        foreach (var t in characterRoot.GetComponentsInChildren<Transform>())
+        characterHips = null;
+        foreach (var t in characterRoot.GetComponentsInChildren<Transform>(true))
         {
-            if (characterHips == null && t.name.ToLowerInvariant().Contains("hips"))
+            if (t.name.ToLowerInvariant().Contains("hips"))
             {
                 characterHips = t;
                 break;
             }
-        }
-
-        if (characterClip != null)
-        {
-            var animator = characterRoot.GetComponent<Animator>();
-            if (animator == null) animator = characterRoot.gameObject.AddComponent<Animator>();
-            animator.applyRootMotion = false;
-            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-            playableGraph = PlayableGraph.Create("FlyingBicycleKickGraph_P" + playerNumber);
-            playableGraph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-            var output = AnimationPlayableOutput.Create(playableGraph, "Animation", animator);
-            clipPlayable = AnimationClipPlayable.Create(playableGraph, characterClip);
-            output.SetSourcePlayable(clipPlayable);
-            playableGraph.Play();
         }
     }
 
@@ -230,12 +199,10 @@ public sealed class JugadorNivel2 : MonoBehaviour
             if (pedals != null) pedals.localRotation = Quaternion.Euler(pedalPhase, 0, 0);
         }
 
-        if (clipPlayable.IsValid() && characterClip != null && characterClip.length > 0.05f)
+        if (characterRoot != null)
         {
-            double animTime = clipPlayable.GetTime();
-            if (animTime >= characterClip.length)
-                clipPlayable.SetTime(animTime % characterClip.length);
-            clipPlayable.SetSpeed(Mathf.Lerp(0.45f, 1.45f, cadence) * (speedBoostTime > 0 ? 1.3f : 1f));
+            float animSpd = Mathf.Lerp(0.35f, 1.55f, cadence) * (speedBoostTime > 0 ? 1.3f : 1f);
+            AndeanCharacterSystem.SetAnimationState(characterRoot, AndeanCharacterSystem.CharacterAnimState.Cycle, animSpd);
         }
 
         if (dustTrail != null)
@@ -255,11 +222,29 @@ public sealed class JugadorNivel2 : MonoBehaviour
     {
         if (characterRoot != null && characterHips != null && visual != null)
         {
-            Vector3 seatAnchor = visual.TransformPoint(new Vector3(0f, 1.50f, -0.08f));
+            Vector3 seatAnchor = visual.TransformPoint(new Vector3(0f, 0.96f, -0.26f));
             Vector3 delta = seatAnchor - characterHips.position;
             characterRoot.position += delta;
         }
     }
+
+#if UNITY_EDITOR
+    public void EditorEnsureRiderSetup()
+    {
+        if (visual == null) visual = transform.Find("Bicicleta y ciclista");
+        if (visual == null) return;
+        EnsureBikeVisualEnhancements();
+        visual.localScale = Vector3.one * 1.45f;
+        rearWheel = visual.Find("Rueda trasera");
+        frontWheel = visual.Find("Rueda delantera");
+        handlebar = visual.Find("Manubrio");
+        pedals = visual.Find("Pedales animados");
+        SetupCyclistCharacter();
+    }
+
+    public Transform GetBikeVisual() => visual;
+    public Transform GetCharacterRoot() => characterRoot;
+#endif
 
     public void ApplySpeedBoost(float multiplier, float seconds)
     {
@@ -279,14 +264,17 @@ public sealed class JugadorNivel2 : MonoBehaviour
     {
         if (visual == null) return;
         var oldFrame = visual.Find("Cuadro");
-        if (oldFrame != null && oldFrame.childCount == 0)
+        var oldBar = visual.Find("Barra del cuadro");
+        var frameMf = oldFrame != null ? oldFrame.GetComponent<MeshFilter>() : null;
+        bool isLegacyCubeBike = oldBar != null || (frameMf != null && frameMf.sharedMesh != null && frameMf.sharedMesh.vertexCount < 64);
+        if (isLegacyCubeBike)
         {
-            Color frameColor = playerNumber == 1 ? new Color(0.14f, 0.52f, 0.96f) : new Color(0.92f, 0.22f, 0.18f);
-            Color accentColor = playerNumber == 1 ? new Color(1.0f, 0.82f, 0.18f) : new Color(0.18f, 0.88f, 0.75f);
-            var charRoot = visual.Find("Personaje Flying");
+            Color frameColor = playerNumber == 1 ? new Color(0.14f, 0.48f, 0.94f) : new Color(0.90f, 0.20f, 0.16f);
+            Color accentColor = playerNumber == 1 ? new Color(0.98f, 0.78f, 0.16f) : new Color(0.14f, 0.86f, 0.80f);
+            var charRoot = visual.Find("Personaje Ciclista");
             if (charRoot != null) charRoot.SetParent(transform, false);
 
-            Destroy(visual.gameObject);
+            SafeDestroy(visual.gameObject);
             visual = MountainBikeBuilder.BuildDetailedMtb(transform, "Bicicleta y ciclista", frameColor, accentColor);
             visual.localScale = Vector3.one * 1.45f;
             rearWheel = visual.Find("Rueda trasera");
@@ -299,26 +287,6 @@ public sealed class JugadorNivel2 : MonoBehaviour
                 charRoot.SetParent(visual, false);
                 characterRoot = charRoot;
             }
-        }
-        else if (visual.Find("Faro delantero") == null)
-        {
-            var shader = RealisticEnvironmentGenerator.LitShader;
-            Color warmLight = new Color(1f, .88f, .62f);
-            var lampMat = new Material(shader) { color = warmLight };
-            if (lampMat.HasProperty("_EmissionColor"))
-            {
-                lampMat.EnableKeyword("_EMISSION");
-                lampMat.SetColor("_EmissionColor", warmLight * 1.8f);
-            }
-            var lamp = CreatePart(visual, PrimitiveType.Sphere, "Faro delantero", new Vector3(0, 1.18f, 1.12f), new Vector3(.16f, .16f, .14f), lampMat);
-            var lightGo = new GameObject("Luz faro");
-            lightGo.transform.SetParent(lamp, false);
-            lightGo.transform.localPosition = new Vector3(0, 0, .2f);
-            var point = lightGo.AddComponent<Light>();
-            point.type = LightType.Point;
-            point.range = 7.5f;
-            point.intensity = 1.2f;
-            point.color = warmLight;
         }
     }
 
@@ -343,38 +311,5 @@ public sealed class JugadorNivel2 : MonoBehaviour
         var renderer = dustObj.GetComponent<ParticleSystemRenderer>();
         var particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
         if (particleShader != null) renderer.sharedMaterial = new Material(particleShader);
-    }
-
-    Transform CreatePedals()
-    {
-        var root = new GameObject("Pedales animados").transform;
-        root.SetParent(visual, false);
-        root.localPosition = new Vector3(0, .95f, 0);
-        var material = new Material(RealisticEnvironmentGenerator.LitShader) { color = new Color(.25f, .25f, .25f) };
-        CreatePart(root, PrimitiveType.Cube, "Biela izquierda", new Vector3(0, -.32f, 0), new Vector3(.08f, .62f, .08f), material);
-        CreatePart(root, PrimitiveType.Cube, "Biela derecha", new Vector3(0, .32f, 0), new Vector3(.08f, .62f, .08f), material);
-        CreatePart(root, PrimitiveType.Cube, "Pedal izquierdo", new Vector3(0, -.62f, .18f), new Vector3(.30f, .08f, .16f), material);
-        CreatePart(root, PrimitiveType.Cube, "Pedal derecho", new Vector3(0, .62f, -.18f), new Vector3(.30f, .08f, .16f), material);
-        return root;
-    }
-
-    static Transform CreatePart(Transform parent, PrimitiveType type, string partName, Vector3 position, Vector3 scale, Material material, Vector3 rotation = default)
-    {
-        var part = GameObject.CreatePrimitive(type);
-        part.name = partName;
-        part.transform.SetParent(parent, false);
-        part.transform.localPosition = position;
-        part.transform.localScale = scale;
-        part.transform.localEulerAngles = rotation;
-        part.GetComponent<Renderer>().sharedMaterial = material;
-        var collider = part.GetComponent<Collider>();
-        if (collider != null) Destroy(collider);
-        return part.transform;
-    }
-
-    void OnDestroy()
-    {
-        if (playableGraph.IsValid())
-            playableGraph.Destroy();
     }
 }

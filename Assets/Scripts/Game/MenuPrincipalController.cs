@@ -86,6 +86,10 @@ public sealed class MenuPrincipalController : MonoBehaviour
         ConfigureMenuButton(canvas.transform, "Salida", new Vector2(0f, -280f), new Vector2(360f, 64f), btnFill);
     }
 
+#if UNITY_EDITOR
+    public void EditorApplyLayoutPreview() => AdaptMenuCanvasToFullScreen();
+#endif
+
     static void ConfigureMenuButton(Transform canvasRoot, string childName, Vector2 anchoredPos, Vector2 size, Color bgColor)
     {
         var rt = canvasRoot.Find(childName) as RectTransform;

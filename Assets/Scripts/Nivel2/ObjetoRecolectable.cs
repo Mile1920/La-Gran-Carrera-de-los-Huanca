@@ -11,7 +11,7 @@ public sealed class ObjetoRecolectable : MonoBehaviour
     bool collected;
     int collectedByPlayerId = -1;
     Vector3 startPosition;
-    Transform marker, outerRing, beam, label;
+    Transform marker, label;
     float phase;
 
     public string DisplayName => displayName;
@@ -47,25 +47,8 @@ public sealed class ObjetoRecolectable : MonoBehaviour
     {
         if (collected) return;
         float t = Time.time * 2.2f + phase;
-        transform.position = startPosition + Vector3.up * (.12f + Mathf.Sin(t) * .11f);
+        transform.position = startPosition + Vector3.up * (.06f + Mathf.Sin(t) * .06f);
         transform.Rotate(Vector3.up, 38f * Time.deltaTime, Space.World);
-        if (marker != null)
-        {
-            marker.Rotate(Vector3.up, -70f * Time.deltaTime, Space.World);
-            float pulse = 1f + Mathf.Sin(t * 1.6f) * .09f;
-            marker.localScale = new Vector3(1.35f * pulse, .045f, 1.35f * pulse);
-        }
-        if (outerRing != null)
-        {
-            outerRing.Rotate(Vector3.up, 45f * Time.deltaTime, Space.World);
-            float pulse2 = 1f + Mathf.Cos(t * 1.6f) * .07f;
-            outerRing.localScale = new Vector3(1.75f * pulse2, .025f, 1.75f * pulse2);
-        }
-        if (beam != null)
-        {
-            float beamPulse = .22f + Mathf.Sin(t * 2f) * .04f;
-            beam.localScale = new Vector3(beamPulse, 1.45f, beamPulse);
-        }
         if (label != null && Camera.main != null)
         {
             Vector3 dir = label.position - Camera.main.transform.position;
@@ -79,61 +62,21 @@ public sealed class ObjetoRecolectable : MonoBehaviour
     {
         string safeName = string.IsNullOrEmpty(displayName) ? "Encargo" : displayName;
         Color color = Color.Lerp(new Color(1f, .76f, .18f), new Color(.25f, .92f, 1f), Mathf.Abs(safeName.GetHashCode() % 100) / 100f);
-        var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
-        var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        ring.name = "Indicador luminoso - " + safeName;
-        ring.transform.SetParent(transform, false);
-        ring.transform.localPosition = new Vector3(0, .06f, 0);
-        ring.transform.localScale = new Vector3(1.35f, .045f, 1.35f);
-        var ringCollider = ring.GetComponent<Collider>();
-        if (ringCollider != null) Destroy(ringCollider);
-        var mat = new Material(shader) { color = color };
-        if (mat.HasProperty("_EmissionColor"))
-        {
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", color * 2.1f);
-        }
-        ring.GetComponent<Renderer>().sharedMaterial = mat;
-        marker = ring.transform;
-
-        var secondRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        secondRing.name = "Aro exterior - " + safeName;
-        secondRing.transform.SetParent(transform, false);
-        secondRing.transform.localPosition = new Vector3(0, .03f, 0);
-        secondRing.transform.localScale = new Vector3(1.75f, .025f, 1.75f);
-        var secondCollider = secondRing.GetComponent<Collider>();
-        if (secondCollider != null) Destroy(secondCollider);
-        var outerColor = new Color(1f, .86f, .35f);
-        var outerMat = new Material(shader) { color = outerColor };
-        if (outerMat.HasProperty("_EmissionColor"))
-        {
-            outerMat.EnableKeyword("_EMISSION");
-            outerMat.SetColor("_EmissionColor", outerColor * 1.4f);
-        }
-        secondRing.GetComponent<Renderer>().sharedMaterial = outerMat;
-        outerRing = secondRing.transform;
-
-        var lightColumn = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        lightColumn.name = "Haz de luz - " + safeName;
-        lightColumn.transform.SetParent(transform, false);
-        lightColumn.transform.localPosition = new Vector3(0, 1.2f, 0);
-        lightColumn.transform.localScale = new Vector3(.22f, 1.45f, .22f);
-        var columnCollider = lightColumn.GetComponent<Collider>();
-        if (columnCollider != null) Destroy(columnCollider);
-        var beamMat = new Material(shader) { color = Color.Lerp(color, Color.white, 0.35f) };
-        if (beamMat.HasProperty("_EmissionColor"))
-        {
-            beamMat.EnableKeyword("_EMISSION");
-            beamMat.SetColor("_EmissionColor", color * 1.5f);
-        }
-        lightColumn.GetComponent<Renderer>().sharedMaterial = beamMat;
-        beam = lightColumn.transform;
+        var lightGo = new GameObject("Luz Objeto - " + safeName);
+        lightGo.transform.SetParent(transform, false);
+        lightGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+        var pt = lightGo.AddComponent<Light>();
+        pt.type = LightType.Point;
+        pt.color = color;
+        pt.range = 4.2f;
+        pt.intensity = 1.4f;
+        marker = lightGo.transform;
 
         var labelObject = new GameObject("Nombre del objeto - " + safeName, typeof(TextMesh));
         label = labelObject.transform;
         label.SetParent(transform, false);
-        label.localPosition = new Vector3(0, 2.35f, 0);
+        label.localPosition = new Vector3(0, 2.0f, 0);
         var text = labelObject.GetComponent<TextMesh>();
         text.text = $"★ {safeName.ToUpperInvariant()} (+{customPointValue} PTS) ★\n[E / ENTER]";
         text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

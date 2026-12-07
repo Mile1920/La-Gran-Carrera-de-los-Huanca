@@ -12,6 +12,7 @@ public sealed class OptionsSceneController : MonoBehaviour
     void Start()
     {
         AdaptOptionsCanvasToFullScreen();
+        AndeanAudioSystem.EnsureInstance().StopBikeLoopSounds();
 
         float saved = PlayerPrefs.GetFloat("volumen_juego", 0.8f);
         if (volumeSlider != null)
@@ -51,6 +52,10 @@ public sealed class OptionsSceneController : MonoBehaviour
             }
         }
     }
+
+#if UNITY_EDITOR
+    public static void EditorApplyLayoutPreview() => AdaptOptionsCanvasToFullScreen();
+#endif
 
     void SetVolume(float value)
     {

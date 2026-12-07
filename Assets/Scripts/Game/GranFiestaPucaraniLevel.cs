@@ -1,8 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Animations;
 using UnityEngine.InputSystem;
-using UnityEngine.Playables;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Huancas.Minigames;
 
@@ -16,8 +15,12 @@ using Huancas.Minigames;
 /// </summary>
 public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 {
-    const string WalkCharacterFbxPath = "Assets/Personajes/Catwalk Walk Forward 03.fbx";
-    const string AltCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
+    static void SafeDestroy(Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
 
     public enum FiestaGameMode
     {
@@ -33,12 +36,13 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         public string competitorName;
         public Transform root;
         public Transform visualModel;
+        public Transform characterHips;
         public Transform bikeVisual;
+        public Transform bikeRearWheel, bikeFrontWheel, bikePedals, bikeHandlebar;
+        public float pedalPhase;
         public Transform crownVisual;
         public Transform torchFlameVisual;
         public Transform guideArrow;
-        public PlayableGraph graph;
-        public AnimationClipPlayable walkPlayable;
         public Camera cam;
 
         public Vector3 worldPos;
@@ -119,7 +123,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     readonly List<Rect> plazaSolidRects = new List<Rect>();
     readonly List<Rect> arenaSolidRects = new List<Rect>();
 
-    AnimationClip sharedWalkClip;
     Transform worldRoot;
     Transform dynamicArenaRoot;
     Transform mainStageTransform;
@@ -154,19 +157,42 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         EnsureFiestaControllerForScene(scene);
     }
 
+    static bool IsFiestaSceneName(string sceneName)
+    {
+        string lower = (sceneName ?? string.Empty).ToLowerInvariant();
+        if (lower.Contains("mapa_jugable") || lower.Contains("nivel2") || lower.Contains("menu") ||
+            lower.Contains("opciones") || lower.Contains("carrera") || lower.Contains("calvario"))
+            return false;
+
+        return lower == "nivel 3" || lower == "nivel3" || lower == "samplescene";
+    }
+
     static void EnsureFiestaControllerForScene(Scene scene)
     {
-        string sceneName = scene.name ?? "";
-        string lower = sceneName.ToLowerInvariant();
-        if ((lower == "nivel 3" || lower == "nivel3" || lower == "samplescene" || scene.buildIndex == 4)
-            && FindAnyObjectByType<GranFiestaPucaraniLevel>() == null)
+        if (IsFiestaSceneName(scene.name) && FindAnyObjectByType<GranFiestaPucaraniLevel>() == null)
         {
             new GameObject("Control_Nivel3_Gran_Fiesta_Pucarani").AddComponent<GranFiestaPucaraniLevel>();
         }
     }
 
+    void Awake()
+    {
+        if (!IsFiestaSceneName(SceneManager.GetActiveScene().name))
+        {
+            enabled = false;
+            DestroyImmediate(gameObject);
+        }
+    }
+
     void Start()
     {
+        if (!IsFiestaSceneName(SceneManager.GetActiveScene().name))
+        {
+            enabled = false;
+            Destroy(gameObject);
+            return;
+        }
+
         Time.timeScale = 1f;
         AudioListener.volume = PlayerPrefs.GetFloat("volumen_juego", 0.8f);
         AndeanAudioSystem.EnsureInstance().StopBikeLoopSounds();
@@ -231,11 +257,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     void OnDestroy()
     {
-        for (int i = 0; i < participants.Count; i++)
-        {
-            if (participants[i].graph.IsValid())
-                participants[i].graph.Destroy();
-        }
     }
 
     // =========================================================================================
@@ -243,43 +264,21 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     // =========================================================================================
     void BuildGranFiestaPlazaWorld()
     {
-        if (worldRoot != null) Destroy(worldRoot.gameObject);
+        if (worldRoot != null) SafeDestroy(worldRoot.gameObject);
         worldRoot = new GameObject("Mundo_Nivel1_Gran_Fiesta_Pucarani").transform;
 
-        // 1. Suelo base de la Pampa Altiplánica con texturas PBR reales de tierra e ichu
-        var pampaBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        pampaBase.name = "Pampa_Altiplanica_Pucarani";
-        pampaBase.transform.SetParent(worldRoot, false);
-        pampaBase.transform.position = new Vector3(0f, -0.25f, 0f);
-        pampaBase.transform.localScale = new Vector3(480f, 0.30f, 480f);
-        pampaBase.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(40f, 40f));
+        // 1. Terreno real de Unity con splatmap orgánico (empedrado colonial, senderos radiales, tierra e ichu)
+        //    y horizonte continuo en 3 capas de la Cordillera Real (cero bloques planos o cilindros).
+        AndeanTerrainSystem.BuildFiestaTerrain(worldRoot);
 
-        // 2. Explanada y Plaza Principal de Pucarani con Empedrado Colonial y mapa de normales
-        var plazaCobble = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        plazaCobble.name = "Plaza_Empedrado_Colonial_Pucarani";
-        plazaCobble.transform.SetParent(worldRoot, false);
-        plazaCobble.transform.position = new Vector3(0f, 0.02f, 4f);
-        plazaCobble.transform.localScale = new Vector3(124f, 0.06f, 124f);
-        plazaCobble.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(20f, 20f));
-        Destroy(plazaCobble.GetComponent<Collider>());
-
-        // 3. Horizonte Panorámico de la Cordillera Real (Illimani, Huayna Potosí y cerros altiplánicos)
-        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(worldRoot, 215f, 80f, 20);
-
-        // 4. Tapiz Ceremonial de Aguayo Multicolor cruzando la Plaza hacia el Escenario Principal
-        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.92f, 0.18f, 0.32f), new Vector2(2f, 24f));
-        var tapiz = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        tapiz.name = "Alfombra_Aguayo_Ceremonial";
-        tapiz.transform.SetParent(worldRoot, false);
-        tapiz.transform.position = new Vector3(0f, 0.06f, 4f);
-        tapiz.transform.localScale = new Vector3(10.5f, 0.03f, 92f);
-        tapiz.GetComponent<Renderer>().sharedMaterial = aguayoMat;
-        Destroy(tapiz.GetComponent<Collider>());
-
-        // Mosaico Central de la Fiesta Patronal
-        Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Dorado_Fiesta", new Vector3(0f, 0.07f, -4f), new Vector3(22f, 0.04f, 22f), new Color(0.98f, 0.76f, 0.16f));
-        Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Magenta_Fiesta", new Vector3(0f, 0.09f, -4f), new Vector3(16f, 0.04f, 16f), new Color(0.82f, 0.16f, 0.48f));
-        Part(worldRoot, PrimitiveType.Cylinder, "Mosaico_Turquesa_Fiesta", new Vector3(0f, 0.11f, -4f), new Vector3(10f, 0.04f, 10f), new Color(0.14f, 0.78f, 0.88f));
+        // 2. Glorieta central de piedra colonial labrada integrada en la plaza
+        AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Minijuegos/Prefab_Glorieta_Piedra_Plaza",
+            worldRoot,
+            "Glorieta_Piedra_Plaza",
+            new Vector3(0f, 0.02f, -4f),
+            Quaternion.identity,
+            Vector3.one);
 
         plazaSolidRects.Clear();
         arenaSolidRects.Clear();
@@ -296,89 +295,24 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     }
 
     /// <summary>
-    /// Construye la imponente Iglesia Colonial Andina de Pucarani con campanarios gemelos,
-    /// campanas de bronce, muros de adobe encalado, portada de piedra y tejas coloniales.
+    /// Instancia el Prefab estilizado en Blender de la Iglesia Colonial Andina de Pucarani.
     /// </summary>
     void BuildColonialAndeanChurch()
     {
-        var churchRoot = new GameObject("Iglesia_Colonial_Pucarani").transform;
-        churchRoot.SetParent(worldRoot, false);
-        churchRoot.position = new Vector3(0f, 0f, -60f);
+        var church = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Iglesia_Colonial_Pucarani",
+            worldRoot,
+            "Iglesia_Colonial_Pucarani",
+            new Vector3(0f, 0f, -60f),
+            Quaternion.Euler(0f, 180f, 0f),
+            Vector3.one);
 
-        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.92f, 0.90f, 0.84f), new Vector2(4f, 3f));
-        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(3f, 3f));
-        var stoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.55f, 0.48f, 0.40f), new Vector2(2f, 2f));
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
-
-        // Nave Central de la Iglesia
-        var nave = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        nave.name = "Nave_Principal";
-        nave.transform.SetParent(churchRoot, false);
-        nave.transform.localPosition = new Vector3(0f, 6.5f, 0f);
-        nave.transform.localScale = new Vector3(20f, 13f, 8f);
-        nave.GetComponent<Renderer>().sharedMaterial = adobeMat;
-
-        // Frontis Triangular Superior
-        var frontis = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        frontis.name = "Frontispicio";
-        frontis.transform.SetParent(churchRoot, false);
-        frontis.transform.localPosition = new Vector3(0f, 14.5f, 0f);
-        frontis.transform.localScale = new Vector3(16f, 3.5f, 7.5f);
-        frontis.GetComponent<Renderer>().sharedMaterial = adobeMat;
-        Destroy(frontis.GetComponent<Collider>());
-
-        // Campanario Izquierdo
-        var towerL = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        towerL.name = "Campanario_Izquierdo";
-        towerL.transform.SetParent(churchRoot, false);
-        towerL.transform.localPosition = new Vector3(-13.5f, 10f, 0f);
-        towerL.transform.localScale = new Vector3(7f, 20f, 8f);
-        towerL.GetComponent<Renderer>().sharedMaterial = adobeMat;
-
-        var roofL = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        roofL.name = "Cupula_Torre_Izq";
-        roofL.transform.SetParent(churchRoot, false);
-        roofL.transform.localPosition = new Vector3(-13.5f, 21.5f, 0f);
-        roofL.transform.localScale = new Vector3(7.5f, 3f, 7.5f);
-        roofL.GetComponent<Renderer>().sharedMaterial = roofMat;
-        Destroy(roofL.GetComponent<Collider>());
-
-        // Campanario Derecho
-        var towerR = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        towerR.name = "Campanario_Derecho";
-        towerR.transform.SetParent(churchRoot, false);
-        towerR.transform.localPosition = new Vector3(13.5f, 10f, 0f);
-        towerR.transform.localScale = new Vector3(7f, 20f, 8f);
-        towerR.GetComponent<Renderer>().sharedMaterial = adobeMat;
-
-        var roofR = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        roofR.name = "Cupula_Torre_Der";
-        roofR.transform.SetParent(churchRoot, false);
-        roofR.transform.localPosition = new Vector3(13.5f, 21.5f, 0f);
-        roofR.transform.localScale = new Vector3(7.5f, 3f, 7.5f);
-        roofR.GetComponent<Renderer>().sharedMaterial = roofMat;
-        Destroy(roofR.GetComponent<Collider>());
-
-        // Portada Barroca Mestiza tallada en piedra
-        var portal = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        portal.name = "Portada_Piedra";
-        portal.transform.SetParent(churchRoot, false);
-        portal.transform.localPosition = new Vector3(0f, 4.2f, 4.2f);
-        portal.transform.localScale = new Vector3(8.5f, 8.4f, 0.8f);
-        portal.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        // Portón Colonial de Madera Tallada
-        var door = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        door.name = "Porton_Madera";
-        door.transform.SetParent(churchRoot, false);
-        door.transform.localPosition = new Vector3(0f, 3.2f, 4.65f);
-        door.transform.localScale = new Vector3(4.8f, 6.4f, 0.4f);
-        door.GetComponent<Renderer>().sharedMaterial = woodMat;
-        Destroy(door.GetComponent<Collider>());
-
-        // Cruz de Piedra en la Cúspide
-        Part(churchRoot, PrimitiveType.Cube, "Cruz_Piedra_V", new Vector3(0f, 17.5f, 0f), new Vector3(0.55f, 3.2f, 0.55f), new Color(0.96f, 0.84f, 0.28f));
-        Part(churchRoot, PrimitiveType.Cube, "Cruz_Piedra_H", new Vector3(0f, 18.0f, 0f), new Vector3(2.2f, 0.55f, 0.55f), new Color(0.96f, 0.84f, 0.28f));
+        if (church != null)
+        {
+            var col = church.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 6.5f, 0f);
+            col.size = new Vector3(34f, 13f, 9f);
+        }
 
         // Registrar colisión sólida de la iglesia en la plaza
         RegisterPlazaObstacle(0f, -60f, 36f, 9f);
@@ -396,18 +330,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     void BuildMainFestivalStage()
     {
-        mainStageTransform = new GameObject("Escenario_Principal_Fiesta").transform;
-        mainStageTransform.SetParent(worldRoot, false);
-        mainStageTransform.position = new Vector3(0f, 0f, 52f);
-
-        Part(mainStageTransform, PrimitiveType.Cube, "Tarima_Base_Piedra", new Vector3(0f, 0.65f, 0f), new Vector3(28f, 1.3f, 12f), new Color(0.46f, 0.40f, 0.34f));
-        Part(mainStageTransform, PrimitiveType.Cube, "Alfombra_Roja_Escenario", new Vector3(0f, 1.32f, 0f), new Vector3(24f, 0.08f, 10f), new Color(0.78f, 0.16f, 0.18f));
-        Part(mainStageTransform, PrimitiveType.Cube, "Escalinata_Central", new Vector3(0f, 0.35f, -6.8f), new Vector3(8f, 0.7f, 2.4f), new Color(0.58f, 0.50f, 0.40f));
-
-        Part(mainStageTransform, PrimitiveType.Cube, "Telon_Fondo_Fiesta", new Vector3(0f, 4.8f, 4.8f), new Vector3(26f, 7.2f, 0.6f), new Color(0.22f, 0.12f, 0.38f));
-        Part(mainStageTransform, PrimitiveType.Cylinder, "Columna_Escenario_Izq", new Vector3(-12.5f, 4.8f, 3.8f), new Vector3(0.9f, 4.8f, 0.9f), new Color(0.96f, 0.78f, 0.20f));
-        Part(mainStageTransform, PrimitiveType.Cylinder, "Columna_Escenario_Der", new Vector3(12.5f, 4.8f, 3.8f), new Vector3(0.9f, 4.8f, 0.9f), new Color(0.96f, 0.78f, 0.20f));
-        Part(mainStageTransform, PrimitiveType.Cube, "Friso_Dorado_Superior", new Vector3(0f, 8.6f, 3.8f), new Vector3(27f, 1.2f, 1.4f), new Color(0.96f, 0.78f, 0.20f));
+        var stageGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Minijuegos/Prefab_Escenario_Fiesta_Andina",
+            worldRoot,
+            "Escenario_Principal_Fiesta",
+            new Vector3(0f, 0f, 52f),
+            Quaternion.Euler(0f, 180f, 0f),
+            Vector3.one);
+        mainStageTransform = stageGo != null ? stageGo.transform : new GameObject("Escenario_Principal_Fiesta").transform;
+        if (stageGo == null)
+        {
+            mainStageTransform.SetParent(worldRoot, false);
+            mainStageTransform.position = new Vector3(0f, 0f, 52f);
+        }
 
         // Colisiones sólidas del Escenario Principal: muros laterales y telón trasero (dejando libre la Escalinata Central en X [-4, 4])
         RegisterPlazaObstacle(-9.2f, 46.2f, 9.6f, 1.2f);
@@ -417,73 +352,37 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         RegisterPlazaObstacle(0f, 56.5f, 28.0f, 1.5f);
 
         padreJustinoTransform = CreateFestivalNpc(mainStageTransform, "Padre Justino (Anfitrión de la Fiesta)",
-            new Vector3(0f, 1.35f, -2.2f), 180f, new Color(0.18f, 0.18f, 0.22f), new Color(0.95f, 0.82f, 0.28f), false);
+            new Vector3(0f, 1.38f, 2.2f), 0f, new Color(0.18f, 0.18f, 0.22f), new Color(0.95f, 0.82f, 0.28f), false);
 
-        Color[] musicianPonchos =
-        {
-            new Color(0.88f, 0.22f, 0.18f),
-            new Color(0.18f, 0.62f, 0.88f),
-            new Color(0.92f, 0.68f, 0.14f),
-            new Color(0.24f, 0.76f, 0.38f)
-        };
         string[] musicianNames = { "Músico Zampoñero", "Maestro Quenista", "Charanguista de Pucarani", "Bombo Legüero" };
         for (int m = 0; m < 4; m++)
         {
             float mx = -7.5f + m * 5.0f;
-            CreateFestivalNpc(mainStageTransform, musicianNames[m], new Vector3(mx, 1.35f, 1.6f), 180f, musicianPonchos[m], new Color(0.92f, 0.45f, 0.15f), true);
+            CreateFestivalNpc(mainStageTransform, musicianNames[m], new Vector3(mx, 1.38f, -1.6f), 0f, Color.white, Color.white, true);
         }
     }
 
     void BuildGiantFerrisWheelAndCarousel()
     {
-        var ferrisRoot = new GameObject("Gran_Rueda_Feria_Pucarani").transform;
-        ferrisRoot.SetParent(worldRoot, false);
-        ferrisRoot.position = new Vector3(-54f, 0f, 16f);
-        ferrisRoot.rotation = Quaternion.Euler(0f, 65f, 0f);
-
-        Part(ferrisRoot, PrimitiveType.Cube, "Base_Noria", new Vector3(0f, 0.6f, 0f), new Vector3(16f, 1.2f, 8f), new Color(0.32f, 0.20f, 0.44f));
+        var ferrisGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Minijuegos/Prefab_Noria_Andina",
+            worldRoot,
+            "Gran_Rueda_Feria_Pucarani",
+            new Vector3(-54f, 0f, 16f),
+            Quaternion.Euler(0f, 65f, 0f),
+            Vector3.one);
+        if (ferrisGo != null) ferrisWheelRotor = ferrisGo.transform.Find("Rotor_Noria");
         RegisterPlazaObstacle(-54f, 16f, 13f, 13f);
-        Part(ferrisRoot, PrimitiveType.Cylinder, "Pilar_Noria_Izq", new Vector3(-5f, 11f, -1.6f), new Vector3(0.75f, 11.5f, 0.75f), new Color(1f, 0.80f, 0.18f), new Vector3(0f, 0f, -22f));
-        Part(ferrisRoot, PrimitiveType.Cylinder, "Pilar_Noria_Der", new Vector3(5f, 11f, -1.6f), new Vector3(0.75f, 11.5f, 0.75f), new Color(1f, 0.80f, 0.18f), new Vector3(0f, 0f, 22f));
 
-        ferrisWheelRotor = new GameObject("Rotor_Noria_Giratoria").transform;
-        ferrisWheelRotor.SetParent(ferrisRoot, false);
-        ferrisWheelRotor.localPosition = new Vector3(0f, 20f, 0f);
-
-        Color[] cabinCols =
-        {
-            new Color(1f, 0.24f, 0.48f), new Color(0.18f, 0.86f, 1f),
-            new Color(1f, 0.84f, 0.14f), new Color(0.28f, 0.96f, 0.52f)
-        };
-        for (int i = 0; i < 8; i++)
-        {
-            float ang = i * 45f;
-            float rad = ang * Mathf.Deg2Rad;
-            Vector3 spokeDir = new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f);
-            Part(ferrisWheelRotor, PrimitiveType.Cube, "Rayo_" + i, spokeDir * 6.5f, new Vector3(13f, 0.28f, 0.28f), new Color(1f, 0.88f, 0.30f), new Vector3(0f, 0f, ang));
-            Part(ferrisWheelRotor, PrimitiveType.Sphere, "Cabina_Luminosa_" + i, spokeDir * 12.8f, new Vector3(2.4f, 2.4f, 2.4f), cabinCols[i % cabinCols.Length]);
-        }
-
-        var carouselRoot = new GameObject("Gran_Carrusel_Andino").transform;
-        carouselRoot.SetParent(worldRoot, false);
-        carouselRoot.position = new Vector3(54f, 0f, 16f);
-
-        Part(carouselRoot, PrimitiveType.Cylinder, "Plataforma_Carrusel", new Vector3(0f, 0.45f, 0f), new Vector3(16f, 0.45f, 16f), new Color(0.88f, 0.22f, 0.42f));
+        var carouselGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Minijuegos/Prefab_Carrusel_Andino",
+            worldRoot,
+            "Gran_Carrusel_Andino",
+            new Vector3(54f, 0f, 16f),
+            Quaternion.identity,
+            Vector3.one);
+        if (carouselGo != null) carouselRotor = carouselGo.transform.Find("Rotor_Carrusel");
         RegisterPlazaObstacle(54f, 16f, 15.5f, 15.5f);
-        Part(carouselRoot, PrimitiveType.Cylinder, "Eje_Central_Carrusel", new Vector3(0f, 4.5f, 0f), new Vector3(1.2f, 4.5f, 1.2f), new Color(1f, 0.84f, 0.20f));
-        Part(carouselRoot, PrimitiveType.Cylinder, "Cupula_Carrusel", new Vector3(0f, 8.6f, 0f), new Vector3(17f, 0.8f, 17f), new Color(0.64f, 0.20f, 0.92f));
-
-        carouselRotor = new GameObject("Rotor_Carrusel").transform;
-        carouselRotor.SetParent(carouselRoot, false);
-        carouselRotor.localPosition = new Vector3(0f, 1.2f, 0f);
-
-        for (int c = 0; c < 6; c++)
-        {
-            float rad = (c * 60f) * Mathf.Deg2Rad;
-            Vector3 p = new Vector3(Mathf.Cos(rad) * 5.8f, 1.5f, Mathf.Sin(rad) * 5.8f);
-            Part(carouselRotor, PrimitiveType.Cylinder, "Barra_" + c, new Vector3(p.x, 3.0f, p.z), new Vector3(0.18f, 3.2f, 0.18f), new Color(1f, 0.90f, 0.35f));
-            Part(carouselRotor, PrimitiveType.Capsule, "Corcel_Andino_" + c, p, new Vector3(0.9f, 1.1f, 1.6f), cabinCols[c % cabinCols.Length], new Vector3(90f, c * 60f + 90f, 0f));
-        }
     }
 
     void BuildFestivePennantGarlands()
@@ -491,27 +390,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         var garlandsRoot = new GameObject("Banderines_Festivos_Plaza").transform;
         garlandsRoot.SetParent(worldRoot, false);
 
-        Color[] fiestaColors =
-        {
-            new Color(0.95f, 0.20f, 0.22f),
-            new Color(1.00f, 0.78f, 0.12f),
-            new Color(0.18f, 0.82f, 0.42f),
-            new Color(0.16f, 0.68f, 0.98f),
-            new Color(0.76f, 0.26f, 0.92f),
-            new Color(1.00f, 0.48f, 0.14f)
-        };
-
         float[] zRows = { -32f, -16f, 0f, 16f, 32f };
         for (int r = 0; r < zRows.Length; r++)
         {
             float z = zRows[r];
-            for (int i = -5; i <= 5; i++)
+            for (int side = -1; side <= 1; side += 2)
             {
-                float x = i * 7.5f;
-                float sag = Mathf.Cos((i / 5f) * Mathf.PI * 0.5f) * 1.4f;
-                float y = 8.4f - sag;
-                Color col = fiestaColors[Mathf.Abs(i + r) % fiestaColors.Length];
-                Part(garlandsRoot, PrimitiveType.Cube, "Banderin", new Vector3(x, y, z), new Vector3(0.95f, 0.65f, 0.12f), col, new Vector3(0f, 0f, 45f));
+                AndeanCharacterSystem.SpawnStylizedPrefab(
+                    "Prefabs/Minijuegos/Prefab_Guirnalda_Banderines",
+                    garlandsRoot,
+                    $"Guirnalda_{r}_{side}",
+                    new Vector3(side * 14f, 8.8f, z),
+                    Quaternion.identity,
+                    Vector3.one);
             }
         }
     }
@@ -521,37 +412,36 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         var perimRoot = new GameObject("Casonas_Y_Faroles_Fiesta").transform;
         perimRoot.SetParent(worldRoot, false);
 
-        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.88f, 0.72f, 0.52f), new Vector2(3f, 2f));
-        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
-
         Vector3[] housePos =
         {
             new Vector3(-58f, 0f, -32f), new Vector3(-58f, 0f, -4f),
             new Vector3(58f, 0f, -32f),  new Vector3(58f, 0f, -4f),
             new Vector3(-34f, 0f, -54f), new Vector3(34f, 0f, -54f)
         };
+        string[] housePrefabs =
+        {
+            "Prefabs/Entorno/Prefab_Casa_Adobe_A",
+            "Prefabs/Entorno/Prefab_Casa_Adobe_B",
+            "Prefabs/Entorno/Prefab_Posada_Andina"
+        };
 
         for (int i = 0; i < housePos.Length; i++)
         {
-            var h = new GameObject("Casona_Festiva_" + (i + 1)).transform;
-            h.SetParent(perimRoot, false);
-            h.position = housePos[i];
-            h.LookAt(new Vector3(0f, 0f, 0f));
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.transform.SetParent(h, false);
-            body.transform.localPosition = new Vector3(0f, 3.0f, 0f);
-            body.transform.localScale = new Vector3(14f, 6.0f, 9f);
-            body.GetComponent<Renderer>().sharedMaterial = adobeMat;
-
-            var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            roof.transform.SetParent(h, false);
-            roof.transform.localPosition = new Vector3(0f, 6.3f, 0f);
-            roof.transform.localScale = new Vector3(15f, 0.7f, 10f);
-            roof.GetComponent<Renderer>().sharedMaterial = roofMat;
-            Destroy(roof.GetComponent<Collider>());
-
-            Part(h, PrimitiveType.Cube, "Balcon_Festivo", new Vector3(0f, 3.6f, 4.7f), new Vector3(7.5f, 0.8f, 1.1f), new Color(0.42f, 0.26f, 0.14f));
+            Quaternion rot = Quaternion.LookRotation((Vector3.zero - housePos[i]).normalized, Vector3.up);
+            rot = Quaternion.Euler(0f, rot.eulerAngles.y + 180f, 0f);
+            var h = AndeanCharacterSystem.SpawnStylizedPrefab(
+                housePrefabs[i % housePrefabs.Length],
+                perimRoot,
+                "Casona_Festiva_" + (i + 1),
+                housePos[i],
+                rot,
+                Vector3.one * 1.55f);
+            if (h != null)
+            {
+                var bc = h.AddComponent<BoxCollider>();
+                bc.center = new Vector3(0f, 2.2f, 0f);
+                bc.size = new Vector3(8.8f, 4.4f, 7.0f);
+            }
             RegisterPlazaObstacle(housePos[i].x, housePos[i].z, 13.5f, 11.5f);
         }
 
@@ -563,12 +453,79 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         };
         for (int i = 0; i < lampCoords.Length; i++)
         {
-            var l = new GameObject("Farol_Fiesta_" + (i + 1)).transform;
-            l.SetParent(perimRoot, false);
-            l.position = lampCoords[i];
-            Part(l, PrimitiveType.Cylinder, "Poste Farol", new Vector3(0f, 2.8f, 0f), new Vector3(0.22f, 2.8f, 0.22f), new Color(0.18f, 0.18f, 0.20f));
-            Part(l, PrimitiveType.Sphere, "Luminaria Calida", new Vector3(0f, 5.8f, 0f), new Vector3(0.85f, 0.85f, 0.85f), new Color(1f, 0.88f, 0.35f));
+            var l = AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Farol_Colonial",
+                perimRoot,
+                "Farol_Fiesta_" + (i + 1),
+                lampCoords[i],
+                Quaternion.Euler(0f, lampCoords[i].x < 0f ? 0f : 180f, 0f),
+                Vector3.one);
+            if (l != null)
+            {
+                var lightGo = new GameObject("Luz_Farol");
+                lightGo.transform.SetParent(l.transform, false);
+                lightGo.transform.localPosition = new Vector3(0.58f, 4.9f, 0f);
+                var pt = lightGo.AddComponent<Light>();
+                pt.type = LightType.Point;
+                pt.color = new Color(1f, 0.85f, 0.45f);
+                pt.intensity = 2.0f;
+                pt.range = 16f;
+            }
             RegisterPlazaObstacle(lampCoords[i].x, lampCoords[i].z, 0.8f, 0.8f);
+        }
+
+        // Puestos artesanales complementarios integrados alrededor de la feria de Pucarani
+        Vector3[] artisanStalls =
+        {
+            new Vector3(-24f, 0f, -42f), new Vector3(24f, 0f, -42f),
+            new Vector3(-46f, 0f,  38f), new Vector3(46f, 0f,  38f)
+        };
+        float[] stallYaws = { 32f, -32f, 135f, -135f };
+        for (int i = 0; i < artisanStalls.Length; i++)
+        {
+            var st = AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Puesto_Mercado_Andino",
+                perimRoot,
+                "Puesto_Feria_Artesanal_" + (i + 1),
+                artisanStalls[i],
+                Quaternion.Euler(0f, stallYaws[i], 0f),
+                Vector3.one * 1.08f);
+            if (st != null)
+            {
+                var bc = st.AddComponent<BoxCollider>();
+                bc.center = new Vector3(0f, 1.25f, 0f);
+                bc.size = new Vector3(4.5f, 2.5f, 3.0f);
+            }
+            RegisterPlazaObstacle(artisanStalls[i].x, artisanStalls[i].z, 4.6f, 3.4f);
+        }
+
+        // Vegetación andina (Queñuas, matas de ichu dorado) y rocas de transición en las orillas de la plaza
+        Vector3[] floraPerimeter =
+        {
+            new Vector3(-62f, 0f, -44f), new Vector3(62f, 0f, -44f),
+            new Vector3(-64f, 0f,  38f), new Vector3(64f, 0f,  38f),
+            new Vector3(-38f, 0f,  56f), new Vector3(38f, 0f,  56f),
+            new Vector3(-72f, 0f, -14f), new Vector3(72f, 0f, -14f),
+            new Vector3(-76f, 0f,  18f), new Vector3(76f, 0f,  18f)
+        };
+        for (int i = 0; i < floraPerimeter.Length; i++)
+        {
+            RealisticEnvironmentGenerator.CreateAndeanTree(perimRoot, floraPerimeter[i], 1.1f + (i % 3) * 0.16f);
+            AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Ichu_Paja",
+                perimRoot,
+                "Ichu_Plaza_" + i,
+                floraPerimeter[i] + new Vector3(2.4f, 0f, -1.9f),
+                Quaternion.Euler(0f, i * 47f, 0f),
+                Vector3.one * 1.45f);
+            if (i % 2 == 1)
+            {
+                RealisticEnvironmentGenerator.CreateRealisticBoulder(
+                    perimRoot, "Roca_Orilla_Plaza_" + i,
+                    floraPerimeter[i] + new Vector3(-2.6f, 0f, 2.1f),
+                    new Vector3(1.8f, 1.15f, 1.5f),
+                    new Color(0.50f, 0.45f, 0.39f), false);
+            }
         }
     }
 
@@ -585,7 +542,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Lanza las fichas al blanco decorado con la chakana",
                 npc = "Don Braulio (Maestro de Puntería)",
                 pos = new Vector3(-34f, 0f, -18f),
-                col = new Color(1.0f, 0.78f, 0.16f)
+                col = new Color(1.0f, 0.78f, 0.16f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Punteria"
             },
             new
             {
@@ -594,7 +552,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Sigue el compás de zampoña, quena, charango y bombo",
                 npc = "Cholita Kantuta (Reina del Ritmo)",
                 pos = new Vector3(-34f, 0f, 18f),
-                col = new Color(0.95f, 0.22f, 0.62f)
+                col = new Color(0.95f, 0.22f, 0.62f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Ritmo"
             },
             new
             {
@@ -603,7 +562,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Lanza aros a los objetivos artesanales de la feria",
                 npc = "Amauta Calixto (Maestro de Aros)",
                 pos = new Vector3(34f, 0f, -18f),
-                col = new Color(0.18f, 0.82f, 1.0f)
+                col = new Color(0.18f, 0.82f, 1.0f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Aros"
             },
             new
             {
@@ -612,7 +572,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Recuerda las señales y símbolos de la gran carrera",
                 npc = "Abuela Pascuala (Guardiana de las Señales)",
                 pos = new Vector3(34f, 0f, 18f),
-                col = new Color(0.24f, 0.92f, 0.48f)
+                col = new Color(0.24f, 0.92f, 0.48f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Memoria"
             },
             new
             {
@@ -621,7 +582,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Repara la bicicleta con la herramienta correcta",
                 npc = "Mecánico Fermín (Taller de la Fiesta)",
                 pos = new Vector3(0f, 0f, -4f),
-                col = new Color(1.0f, 0.52f, 0.12f)
+                col = new Color(1.0f, 0.52f, 0.12f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Preparacion"
             },
             new
             {
@@ -630,7 +592,8 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 subtitle = "Los dos jugadores entregan la ofrenda por turnos",
                 npc = "Abuelo Ekeko (Dador de Fortuna)",
                 pos = new Vector3(0f, 0f, 32f),
-                col = new Color(0.72f, 0.28f, 1.0f)
+                col = new Color(0.72f, 0.28f, 1.0f),
+                prefab = "Prefabs/Minijuegos/Prefab_Puesto_Ofrenda"
             }
         };
 
@@ -641,119 +604,29 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             bRoot.SetParent(worldRoot, false);
             bRoot.position = d.pos;
 
-            // Plataforma de Arena 3D con empedrado y anillo luminoso temático
-            var cobbleMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(3f, 3f));
-            var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(1f, 2f));
-            var aguayoRoofMat = RealisticEnvironmentGenerator.GetAguayoMaterial(d.col, new Vector2(2f, 2f));
+            AndeanCharacterSystem.SpawnStylizedPrefab(d.prefab, bRoot, "Pabellon_" + (i + 1), Vector3.zero, Quaternion.identity, Vector3.one);
 
-            var plat = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            plat.name = "Plataforma Arena";
-            plat.transform.SetParent(bRoot, false);
-            plat.transform.localPosition = new Vector3(0f, 0.08f, 0f);
-            plat.transform.localScale = new Vector3(13.5f, 0.08f, 13.5f);
-            plat.GetComponent<Renderer>().sharedMaterial = cobbleMat;
-            Destroy(plat.GetComponent<Collider>());
-
-            var ring = Part(bRoot, PrimitiveType.Cylinder, "Anillo Luminoso", new Vector3(0f, 0.12f, 0f), new Vector3(12.6f, 0.04f, 12.6f), d.col);
-
-            // Puesto de Feria Tradicional: 4 postes de madera rústica y mesa de artesanías
-            var postL1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            postL1.name = "Poste_Madera_Feria_1";
-            postL1.transform.SetParent(bRoot, false);
-            postL1.transform.localPosition = new Vector3(-4.8f, 2.6f, -4.2f);
-            postL1.transform.localScale = new Vector3(0.32f, 2.6f, 0.32f);
-            postL1.GetComponent<Renderer>().sharedMaterial = woodMat;
-            Destroy(postL1.GetComponent<Collider>());
-
-            var postR1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            postR1.name = "Poste_Madera_Feria_2";
-            postR1.transform.SetParent(bRoot, false);
-            postR1.transform.localPosition = new Vector3(4.8f, 2.6f, -4.2f);
-            postR1.transform.localScale = new Vector3(0.32f, 2.6f, 0.32f);
-            postR1.GetComponent<Renderer>().sharedMaterial = woodMat;
-            Destroy(postR1.GetComponent<Collider>());
-
-            // Mostrador artesanal de madera
-            var counter = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            counter.name = "Mostrador_Feria";
-            counter.transform.SetParent(bRoot, false);
-            counter.transform.localPosition = new Vector3(0f, 1.1f, -4.2f);
-            counter.transform.localScale = new Vector3(7.8f, 1.1f, 1.4f);
-            counter.GetComponent<Renderer>().sharedMaterial = woodMat;
-            Destroy(counter.GetComponent<Collider>());
-
-            // Toldo de Aguayo tejido tradicional
-            var awning = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            awning.name = "Toldo_Aguayo_Feria";
-            awning.transform.SetParent(bRoot, false);
-            awning.transform.localPosition = new Vector3(0f, 5.2f, -4.0f);
-            awning.transform.localScale = new Vector3(10.5f, 0.35f, 3.2f);
-            awning.transform.localRotation = Quaternion.Euler(12f, 0f, 0f);
-            awning.GetComponent<Renderer>().sharedMaterial = aguayoRoofMat;
-            Destroy(awning.GetComponent<Collider>());
-
-            // Linterna festiva cálida bajo el toldo
-            Part(bRoot, PrimitiveType.Sphere, "Luminaria_Puesto", new Vector3(0f, 4.4f, -4.0f), Vector3.one * 0.65f, new Color(1f, 0.88f, 0.40f));
-
-            // Utilería cultural 3D específica para cada uno de los 6 desafíos
-            if (d.id == 0) // La puntería del ciclista: blanco decorado con motivos andinos
-            {
-                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Exterior", new Vector3(0f, 3.0f, -4.5f), new Vector3(3.6f, 0.08f, 3.6f), new Color(0.72f, 0.16f, 0.18f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Medio", new Vector3(0f, 3.0f, -4.42f), new Vector3(2.5f, 0.08f, 2.5f), new Color(0.95f, 0.93f, 0.86f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Blanco_Centro", new Vector3(0f, 3.0f, -4.34f), new Vector3(1.2f, 0.08f, 1.2f), new Color(1f, 0.84f, 0.22f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cube, "Chakana_Blanco", new Vector3(0f, 3.0f, -4.30f), new Vector3(0.5f, 0.12f, 0.06f), new Color(0.20f, 0.10f, 0.06f));
-                Part(bRoot, PrimitiveType.Cylinder, "Soporte_Blanco", new Vector3(0f, 1.5f, -4.6f), new Vector3(0.2f, 1.5f, 0.2f), new Color(0.38f, 0.24f, 0.12f));
-                for (int f = 0; f < 6; f++)
-                    Part(bRoot, PrimitiveType.Cylinder, "Ficha_Muestra_" + f, new Vector3(-1.2f + f * 0.48f, 1.72f, -3.9f), new Vector3(0.3f, 0.04f, 0.3f), new Color(1f, 0.84f, 0.22f));
-            }
-            else if (d.id == 1) // ¡Que Viva la Fiesta! (Ritmo / Caporales)
-            {
-                Part(bRoot, PrimitiveType.Cylinder, "Bombo_Leguero", new Vector3(0f, 1.95f, -4.2f), new Vector3(0.9f, 0.7f, 0.9f), new Color(0.55f, 0.35f, 0.20f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Parche_Bombo", new Vector3(0f, 1.95f, -3.8f), new Vector3(0.85f, 0.05f, 0.85f), new Color(0.92f, 0.88f, 0.78f), new Vector3(90f, 0f, 0f));
-            }
-            else if (d.id == 2) // El Desafío de los Aros
-            {
-                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_1", new Vector3(-1.2f, 1.95f, -4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.75f, 0.40f, 0.20f));
-                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_2", new Vector3(0f, 1.95f, -4.2f), new Vector3(0.25f, 0.75f, 0.25f), new Color(0.25f, 0.65f, 0.35f));
-                Part(bRoot, PrimitiveType.Cylinder, "Botella_Chicha_3", new Vector3(1.2f, 1.95f, -4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.85f, 0.55f, 0.25f));
-                Part(bRoot, PrimitiveType.Cylinder, "Aro_Dorado_Muestra", new Vector3(0f, 2.05f, -4.2f), new Vector3(0.6f, 0.04f, 0.6f), new Color(1f, 0.85f, 0.20f));
-            }
-            else if (d.id == 3) // El Eco de los Andes (Memoria / Zampoñas)
-            {
-                for (int zIdx = 0; zIdx < 4; zIdx++)
-                {
-                    float zx = -1.2f + zIdx * 0.8f;
-                    float zh = 0.5f + zIdx * 0.2f;
-                    Part(bRoot, PrimitiveType.Cylinder, "Siku_" + zIdx, new Vector3(zx, 1.7f + zh * 0.5f, -4.2f), new Vector3(0.12f, zh * 0.5f, 0.12f), new Color(0.92f, 0.78f, 0.45f));
-                }
-            }
-            else if (d.id == 4) // Preparación del campeón: banco de trabajo con rueda, cuadro y herramientas
-            {
-                Part(bRoot, PrimitiveType.Cylinder, "Rueda_Reparacion", new Vector3(-1.9f, 2.9f, -4.4f), new Vector3(1.7f, 0.07f, 1.7f), new Color(0.10f, 0.10f, 0.11f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Llanta_Interior", new Vector3(-1.9f, 2.9f, -4.34f), new Vector3(1.25f, 0.08f, 1.25f), new Color(0.62f, 0.66f, 0.72f), new Vector3(90f, 0f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Eje_Rueda", new Vector3(-1.9f, 2.9f, -4.3f), new Vector3(0.22f, 0.12f, 0.22f), new Color(0.85f, 0.72f, 0.22f), new Vector3(90f, 0f, 0f));
-                for (int sp = 0; sp < 6; sp++)
-                    Part(bRoot, PrimitiveType.Cube, "Radio_" + sp, new Vector3(-1.9f, 2.9f, -4.32f), new Vector3(1.2f, 0.03f, 0.03f), new Color(0.8f, 0.8f, 0.85f), new Vector3(0f, 0f, sp * 30f));
-                Part(bRoot, PrimitiveType.Cube, "Cuadro_Bicicleta_Taller", new Vector3(1.0f, 2.35f, -4.4f), new Vector3(2.0f, 0.12f, 0.12f), new Color(0.82f, 0.18f, 0.20f), new Vector3(0f, 0f, 18f));
-                Part(bRoot, PrimitiveType.Cube, "Cuadro_Tubo2", new Vector3(1.0f, 2.05f, -4.4f), new Vector3(1.4f, 0.12f, 0.12f), new Color(0.82f, 0.18f, 0.20f), new Vector3(0f, 0f, -42f));
-                Part(bRoot, PrimitiveType.Cube, "Llave_Fija", new Vector3(-0.2f, 1.74f, -3.95f), new Vector3(0.9f, 0.08f, 0.14f), new Color(0.65f, 0.68f, 0.75f), new Vector3(0f, 22f, 0f));
-                Part(bRoot, PrimitiveType.Cylinder, "Lata_Aceite", new Vector3(0.9f, 1.85f, -3.95f), new Vector3(0.28f, 0.22f, 0.28f), new Color(0.92f, 0.72f, 0.20f));
-                Part(bRoot, PrimitiveType.Cube, "Destornillador", new Vector3(1.6f, 1.72f, -3.95f), new Vector3(0.7f, 0.07f, 0.07f), new Color(0.88f, 0.40f, 0.30f), new Vector3(0f, -18f, 0f));
-            }
-            else if (d.id == 5) // La Prueba del Ekeko
-            {
-                Part(bRoot, PrimitiveType.Cube, "Altar_Ekeko", new Vector3(0f, 1.85f, -4.2f), new Vector3(1.8f, 0.4f, 1.1f), new Color(0.42f, 0.26f, 0.15f));
-                Part(bRoot, PrimitiveType.Sphere, "Bolsita_Cereal_1", new Vector3(-0.6f, 2.15f, -4.2f), Vector3.one * 0.28f, new Color(0.85f, 0.75f, 0.55f));
-                Part(bRoot, PrimitiveType.Sphere, "Bolsita_Cereal_2", new Vector3(0.6f, 2.15f, -4.2f), Vector3.one * 0.28f, new Color(0.88f, 0.35f, 0.25f));
-                Part(bRoot, PrimitiveType.Sphere, "Figura_Ekeko_Mini", new Vector3(0f, 2.25f, -4.2f), new Vector3(0.45f, 0.55f, 0.35f), new Color(0.95f, 0.82f, 0.25f));
-            }
+            // Farol colonial cálido en la esquina del puesto en lugar de un disco circular de neón
+            var lantern = AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Farol_Colonial", bRoot, "Farol_Puesto_" + (i + 1),
+                new Vector3(4.8f, 0f, -5.6f), Quaternion.Euler(0f, -90f, 0f), Vector3.one * 0.65f);
+            Transform indicator = lantern != null ? lantern.transform : new GameObject("Luz_Puesto_" + (i + 1)).transform;
+            if (lantern == null) indicator.SetParent(bRoot, false);
+            var ptGo = new GameObject("Luz_Calida_Puesto");
+            ptGo.transform.SetParent(indicator, false);
+            ptGo.transform.localPosition = new Vector3(0.4f, 3.1f, 0f);
+            var ptLight = ptGo.AddComponent<Light>();
+            ptLight.type = LightType.Point;
+            ptLight.color = Color.Lerp(new Color(1f, 0.86f, 0.52f), d.col, 0.25f);
+            ptLight.intensity = 1.6f;
+            ptLight.range = 10f;
 
             // Registrar pilares sólidos del portal y anfitrión en la plaza
             RegisterPlazaObstacle(d.pos.x - 4.8f, d.pos.z - 4.2f, 1.1f, 1.1f);
             RegisterPlazaObstacle(d.pos.x + 4.8f, d.pos.z - 4.2f, 1.1f, 1.1f);
             RegisterPlazaObstacle(d.pos.x, d.pos.z - 5.2f, 1.1f, 1.1f);
 
-            CreateFestivalNpc(bRoot, d.npc, new Vector3(0f, 0.15f, -5.2f), 0f, d.col, new Color(1f, 0.88f, 0.32f), false);
+            CreateFestivalNpc(bRoot, d.npc, new Vector3(0f, 0.18f, -5.0f), 0f, d.col, new Color(1f, 0.88f, 0.32f), false);
 
             booths.Add(new FestivalBooth
             {
@@ -764,7 +637,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 worldPos = d.pos,
                 themeColor = d.col,
                 root = bRoot,
-                ringIndicator = ring,
+                ringIndicator = indicator,
                 completedByP1 = false,
                 completedByP2 = false,
                 bestScoreP1 = 0,
@@ -775,19 +648,26 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     void BuildOptionalBicycleRack()
     {
-        bikeRackTransform = new GameObject("Estacionamiento_Bicicletas_Transporte_Opcional").transform;
-        bikeRackTransform.SetParent(worldRoot, false);
-        bikeRackTransform.position = new Vector3(-16f, 0f, -42f);
-
-        Part(bikeRackTransform, PrimitiveType.Cube, "Base Estacionamiento", new Vector3(0f, 0.1f, 0f), new Vector3(7.5f, 0.2f, 3.2f), new Color(0.35f, 0.32f, 0.28f));
-        Part(bikeRackTransform, PrimitiveType.Cube, "Barra Soporte", new Vector3(0f, 0.85f, 0f), new Vector3(6.8f, 0.15f, 0.15f), new Color(0.85f, 0.72f, 0.22f));
+        var rackGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Bicicletero_Andino",
+            worldRoot,
+            "Estacionamiento_Bicicletas_Transporte_Opcional",
+            new Vector3(-16f, 0f, -42f),
+            Quaternion.identity,
+            Vector3.one);
+        bikeRackTransform = rackGo != null ? rackGo.transform : new GameObject("Estacionamiento_Bicicletas_Transporte_Opcional").transform;
+        if (rackGo == null)
+        {
+            bikeRackTransform.SetParent(worldRoot, false);
+            bikeRackTransform.position = new Vector3(-16f, 0f, -42f);
+        }
         RegisterPlazaObstacle(-16f, -42f, 7.2f, 2.8f);
 
         // Estacionar 2 bicicletas MTB detalladas con radios y discos en el soporte
         var b1 = MountainBikeBuilder.BuildDetailedMtb(bikeRackTransform, "MTB_Aparcada_1", new Color(0.18f, 0.55f, 0.92f), new Color(1f, 0.85f, 0.2f), false);
-        b1.localPosition = new Vector3(-1.8f, 0f, 0f);
+        b1.localPosition = new Vector3(-1.6f, 0.24f, 0.2f);
         var b2 = MountainBikeBuilder.BuildDetailedMtb(bikeRackTransform, "MTB_Aparcada_2", new Color(0.92f, 0.25f, 0.18f), new Color(0.2f, 0.85f, 0.75f), false);
-        b2.localPosition = new Vector3(1.8f, 0f, 0f);
+        b2.localPosition = new Vector3(1.6f, 0.24f, 0.2f);
     }
 
     void BuildFestivalCrowdAndDancers()
@@ -801,19 +681,10 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             new Vector3(-14f, 0f, -26f), new Vector3(14f, 0f, -26f),
             new Vector3(-46f, 0f, 0f),  new Vector3(46f, 0f, 0f)
         };
-        Color[] crowdColors =
-        {
-            new Color(0.92f, 0.26f, 0.38f),
-            new Color(0.22f, 0.68f, 0.92f),
-            new Color(0.95f, 0.76f, 0.18f),
-            new Color(0.28f, 0.82f, 0.44f),
-            new Color(0.74f, 0.32f, 0.90f)
-        };
 
         for (int i = 0; i < crowdCoords.Length; i++)
         {
-            Color c = crowdColors[i % crowdColors.Length];
-            CreateFestivalNpc(worldRoot, "Público Festivo " + (i + 1), crowdCoords[i], i * 36f, c, new Color(0.95f, 0.85f, 0.40f), false);
+            CreateFestivalNpc(worldRoot, "Público Festivo " + (i + 1), crowdCoords[i], i * 36f, Color.white, Color.white, false);
             if (i % 3 == 0 && townspeople.Count > 0)
             {
                 var wk = townspeople[townspeople.Count - 1];
@@ -821,17 +692,24 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 wk.walkAxis = (i % 2 == 0) ? Vector3.right : Vector3.forward;
                 wk.walkRange = 3.2f;
                 wk.walkSpeed = 0.55f;
+                AndeanCharacterSystem.SetAnimationState(wk.root, AndeanCharacterSystem.CharacterAnimState.Walk, 0.95f);
             }
         }
 
-        // Incorporación de los 3 Nuevos Personajes Oficiales de Pucarani en la Fiesta
-        var braulioNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "DonBraulio", "Don_Braulio_Plaza", new Vector3(-6f, 0f, 44f), Quaternion.Euler(0f, 170f, 0f), 2.5f);
-        if (braulioNpc != null) AddWorldLabel(braulioNpc.transform, "DON BRAULIO\n★ MAESTRO DE LOS HUANCAS ★", 2.9f, new Color(1f, 0.92f, 0.55f));
+        // Personajes Oficiales de Pucarani en la Fiesta (con sus Prefabs y accesorios culturales reales)
+        var braulioNpc = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonBraulio", worldRoot, "Don_Braulio_Plaza",
+            new Vector3(-6f, 0f, 44f), Quaternion.Euler(0f, 170f, 0f), 2.35f, AndeanCharacterSystem.CharacterAnimState.Idle);
+        if (braulioNpc != null) AddWorldLabel(braulioNpc.transform, "DON BRAULIO\n★ MAESTRO DE LOS HUANCAS ★", 2.8f, new Color(1f, 0.92f, 0.55f));
 
-        var tomasaNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "DonaTomasa", "Dona_Tomasa_Plaza", new Vector3(-18f, 0f, 12f), Quaternion.Euler(0f, 90f, 0f), 2.4f);
+        var tomasaNpc = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonaTomasa", worldRoot, "Dona_Tomasa_Plaza",
+            new Vector3(-18f, 0f, 12f), Quaternion.Euler(0f, 90f, 0f), 2.35f, AndeanCharacterSystem.CharacterAnimState.Idle);
         if (tomasaNpc != null) AddWorldLabel(tomasaNpc.transform, "DOÑA TOMASA\n★ ARTESANA DE PUCARANI ★", 2.8f, new Color(0.95f, 0.75f, 1f));
 
-        var tatoNpc = AndeanCharacterSystem.SpawnAndeanNpc(worldRoot, "TatoHuanca", "Tato_Huanca_Plaza", new Vector3(18f, 0f, 12f), Quaternion.Euler(0f, -90f, 0f), 2.45f);
+        var tatoNpc = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_TatoHuanca", worldRoot, "Tato_Huanca_Plaza",
+            new Vector3(18f, 0f, 12f), Quaternion.Euler(0f, -90f, 0f), 2.35f, AndeanCharacterSystem.CharacterAnimState.Idle);
         if (tatoNpc != null) AddWorldLabel(tatoNpc.transform, "TATO HUANCA\n★ JUEZ DE CARRERA ★", 2.8f, new Color(0.45f, 0.95f, 1f));
     }
 
@@ -839,58 +717,27 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     Transform CreateFestivalNpc(Transform parent, string name, Vector3 localPos, float yaw, Color ponchoCol, Color hatCol, bool isMusician)
     {
-        var npc = new GameObject(name).transform;
-        npc.SetParent(parent, false);
-        npc.localPosition = localPos;
-        npc.localRotation = Quaternion.Euler(0f, yaw, 0f);
-
-        // Botas de cuero y pantalones
-        Part(npc, PrimitiveType.Cube, "Botas", new Vector3(0f, 0.20f, 0f), new Vector3(0.55f, 0.38f, 0.45f), new Color(0.24f, 0.16f, 0.10f));
-        Part(npc, PrimitiveType.Cylinder, "Piernas", new Vector3(0f, 0.65f, 0f), new Vector3(0.42f, 0.50f, 0.32f), new Color(0.18f, 0.16f, 0.14f));
-
-        // Poncho Andino con tejido de aguayo
-        var poncho = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        poncho.name = "Poncho_Andino_NPC";
-        poncho.transform.SetParent(npc, false);
-        poncho.transform.localPosition = new Vector3(0f, 1.35f, 0f);
-        poncho.transform.localScale = new Vector3(0.98f, 0.92f, 0.64f);
-        poncho.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetAguayoMaterial(ponchoCol, new Vector2(1f, 1f));
-        Destroy(poncho.GetComponent<Collider>());
-
-        // Cabeza con piel andina cálida
-        Color skinCol = new Color(0.76f, 0.52f, 0.36f);
-        Part(npc, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.15f, 0f), Vector3.one * 0.46f, skinCol);
-
-        // Sombrero tradicional andino / Bombín paceño
-        Part(npc, PrimitiveType.Cylinder, "Ala_Sombrero", new Vector3(0f, 2.38f, 0f), new Vector3(0.78f, 0.08f, 0.78f), hatCol);
-        Part(npc, PrimitiveType.Cylinder, "Copa_Sombrero", new Vector3(0f, 2.56f, 0f), new Vector3(0.52f, 0.28f, 0.52f), hatCol);
-
-        // Instrumento musical tradicional para los integrantes de la comparsa
-        if (isMusician)
+        var animState = isMusician ? AndeanCharacterSystem.CharacterAnimState.Cheer : AndeanCharacterSystem.CharacterAnimState.Idle;
+        var npcGo = AndeanCharacterSystem.SpawnCharacterPrefab(
+            name, parent, name, localPos, Quaternion.Euler(0f, yaw, 0f), 2.35f, animState);
+        if (npcGo == null)
         {
-            // Zampoña andina de caña de bambú
-            Part(npc, PrimitiveType.Cube, "Zamponea_Andina", new Vector3(0.14f, 1.45f, 0.36f), new Vector3(0.38f, 0.52f, 0.08f), new Color(0.88f, 0.72f, 0.38f));
-            Part(npc, PrimitiveType.Cube, "Hilo_Aguayo_Zamponea", new Vector3(0.14f, 1.50f, 0.38f), new Vector3(0.40f, 0.08f, 0.10f), new Color(0.95f, 0.22f, 0.25f));
-        }
-
-        // Si es Padre Justino: vestimenta sacerdotal con estola litúrgica morada y cruz pectoral dorada
-        if (name.Contains("Padre Justino"))
-        {
-            Part(npc, PrimitiveType.Cube, "Estola_Liturgica", new Vector3(0f, 1.25f, 0.33f), new Vector3(0.32f, 0.92f, 0.06f), new Color(0.52f, 0.12f, 0.65f));
-            Part(npc, PrimitiveType.Cube, "Cruz_Pectoral_V", new Vector3(0f, 1.15f, 0.37f), new Vector3(0.06f, 0.26f, 0.04f), new Color(1f, 0.85f, 0.18f));
-            Part(npc, PrimitiveType.Cube, "Cruz_Pectoral_H", new Vector3(0f, 1.22f, 0.37f), new Vector3(0.20f, 0.06f, 0.04f), new Color(1f, 0.85f, 0.18f));
+            npcGo = new GameObject(name);
+            npcGo.transform.SetParent(parent, false);
+            npcGo.transform.localPosition = localPos;
+            npcGo.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         townspeople.Add(new AnimatedTownsperson
         {
-            root = npc,
-            basePos = npc.localPosition,
+            root = npcGo.transform,
+            basePos = npcGo.transform.localPosition,
             bobSpeed = isMusician ? 4.5f : 2.8f,
             phase = localPos.x * 0.5f + localPos.z * 0.3f,
             isMusician = isMusician
         });
 
-        return npc;
+        return npcGo.transform;
     }
 
     void BuildFestivalCollectibles()
@@ -898,12 +745,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         collectibles.Clear();
         Vector3[] coinSpots =
         {
-            new Vector3(-18f, 0.9f, -18f), new Vector3(18f, 0.9f, -18f),
-            new Vector3(-18f, 0.9f, 18f),  new Vector3(18f, 0.9f, 18f),
-            new Vector3(-44f, 0.9f, -18f), new Vector3(44f, 0.9f, -18f),
-            new Vector3(-44f, 0.9f, 18f),  new Vector3(44f, 0.9f, 18f),
-            new Vector3(-10f, 0.9f, 22f),  new Vector3(10f, 0.9f, 22f),
-            new Vector3(-8f, 0.9f, -32f),  new Vector3(8f, 0.9f, -32f)
+            new Vector3(-18f, 0.55f, -18f), new Vector3(18f, 0.55f, -18f),
+            new Vector3(-18f, 0.55f, 18f),  new Vector3(18f, 0.55f, 18f),
+            new Vector3(-26f, 0.65f, -26f), new Vector3(26f, 0.65f, -26f),
+            new Vector3(-26f, 0.65f, 26f),  new Vector3(26f, 0.65f, 26f),
+            new Vector3(-10f, 0.55f, 22f),  new Vector3(10f, 0.55f, 22f),
+            new Vector3(-8f, 0.55f, -32f),  new Vector3(8f, 0.55f, -32f)
         };
 
         for (int i = 0; i < coinSpots.Length; i++)
@@ -914,18 +761,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             string lbl = isStar ? "Estrella de la Fiesta de Pucarani" : "Ficha Dorada de Feria";
             string uid = $"L3_Fiesta_Col_{i}";
 
-            if (PersistentGameManager.Instance.IsCollectibleAlreadyTaken(uid)) continue;
+            if (Application.isPlaying && PersistentGameManager.Instance.IsCollectibleAlreadyTaken(uid)) continue;
 
-            var go = GameObject.CreatePrimitive(isStar ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
-            go.name = lbl;
-            go.transform.SetParent(worldRoot, false);
-            go.transform.position = coinSpots[i];
-            go.transform.localScale = isStar ? Vector3.one * 0.78f : new Vector3(0.72f, 0.08f, 0.72f);
-            if (!isStar) go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            Destroy(go.GetComponent<Collider>());
-
-            Color col = isStar ? new Color(0.28f, 0.95f, 1f) : new Color(1f, 0.84f, 0.14f);
-            go.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = col };
+            string prefabPath = isStar ? "Prefabs/Items/Prefab_Item_EstrellaAndina" : "Prefabs/Items/Prefab_Item_MonedaAndina";
+            var go = AndeanCharacterSystem.SpawnStylizedPrefab(
+                prefabPath, worldRoot, lbl, coinSpots[i], Quaternion.identity, Vector3.one * (isStar ? 0.80f : 0.85f));
+            if (go == null)
+            {
+                go = GameObject.CreatePrimitive(isStar ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
+                go.name = lbl;
+                go.transform.SetParent(worldRoot, false);
+                go.transform.position = coinSpots[i];
+                SafeDestroy(go.GetComponent<Collider>());
+            }
 
             collectibles.Add(new FiestaCollectible
             {
@@ -944,37 +792,18 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     // =========================================================================================
     void SetupFestivalParticipants()
     {
-        GameObject walkPrefab = null;
-#if UNITY_EDITOR
-        walkPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(WalkCharacterFbxPath);
-        if (walkPrefab == null)
-            walkPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(AltCharacterFbxPath);
-
-        if (walkPrefab != null)
-        {
-            string path = UnityEditor.AssetDatabase.GetAssetPath(walkPrefab);
-            foreach (var asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(path))
-            {
-                if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
-                {
-                    sharedWalkClip = clip;
-                    break;
-                }
-            }
-        }
-#endif
         participants.Clear();
 
-        var p1 = CreateParticipant(0, "HELEUTERIO (J1 · WASD + ESPACIO)", "Heleuterio", new Vector3(-5f, 0f, -34f), walkPrefab, new Color(0.16f, 0.56f, 0.98f));
+        var p1 = CreateParticipant(0, "HELEUTERIO (J1 · WASD + ESPACIO)", "Heleuterio", new Vector3(-5f, 0f, -34f), new Color(0.16f, 0.56f, 0.98f));
         participants.Add(p1);
 
-        var p2 = CreateParticipant(1, "SILVERIO (J2 · FLECHAS + ENTER)", "Silverio", new Vector3(5f, 0f, -34f), walkPrefab, new Color(0.96f, 0.28f, 0.22f));
+        var p2 = CreateParticipant(1, "SILVERIO (J2 · FLECHAS + ENTER)", "Silverio", new Vector3(5f, 0f, -34f), new Color(0.96f, 0.28f, 0.22f));
         participants.Add(p2);
 
         ConfigureTwoPlayerCameras();
     }
 
-    FestivalParticipant CreateParticipant(int idx, string label, string compName, Vector3 startPos, GameObject walkPrefab, Color accent)
+    FestivalParticipant CreateParticipant(int idx, string label, string compName, Vector3 startPos, Color accent)
     {
         var root = new GameObject($"Participante_Fiesta_{compName}").transform;
         root.SetParent(worldRoot, false);
@@ -994,89 +823,19 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             mountedOnOptionalBike = false
         };
 
-        if (walkPrefab != null)
+        var charGo = AndeanCharacterSystem.SpawnPlayerPrefab(root, idx, 2.35f, AndeanCharacterSystem.CharacterAnimState.Idle);
+        if (charGo != null)
         {
-            var inst = Instantiate(walkPrefab, root);
-            inst.name = "Modelo_Caminando_" + compName;
-            fp.visualModel = inst.transform;
-            fp.visualModel.localPosition = Vector3.zero;
-            fp.visualModel.localRotation = Quaternion.identity;
-
-            foreach (var col in fp.visualModel.GetComponentsInChildren<Collider>()) Destroy(col);
-            AndeanCharacterSystem.ApplyStylizedMaterials(fp.visualModel, compName, accent);
-            RealisticEnvironmentGenerator.NormalizeCharacterHeight(fp.visualModel, 2.35f);
-
-            // Chullo andino tradicional añadido sobre la cabeza del personaje 3D
-            var chullo = new GameObject("Chullo_Andino_Festivo").transform;
-            chullo.SetParent(fp.visualModel, false);
-            chullo.localPosition = new Vector3(0f, 2.42f, 0f);
-            Part(chullo, PrimitiveType.Cylinder, "Base_Chullo", Vector3.zero, new Vector3(0.52f, 0.22f, 0.52f), accent);
-            Part(chullo, PrimitiveType.Sphere, "Pompon_Chullo", new Vector3(0f, 0.22f, 0f), Vector3.one * 0.24f, new Color(1f, 0.88f, 0.25f));
-            Part(chullo, PrimitiveType.Cube, "Orejera_Izq", new Vector3(-0.25f, -0.15f, 0f), new Vector3(0.12f, 0.28f, 0.24f), accent);
-            Part(chullo, PrimitiveType.Cube, "Orejera_Der", new Vector3(0.25f, -0.15f, 0f), new Vector3(0.12f, 0.28f, 0.24f), accent);
-
-            if (sharedWalkClip != null)
+            charGo.name = "Modelo_" + compName;
+            fp.visualModel = charGo.transform;
+            foreach (var t in fp.visualModel.GetComponentsInChildren<Transform>(true))
             {
-                var animator = fp.visualModel.GetComponent<Animator>();
-                if (animator == null) animator = fp.visualModel.gameObject.AddComponent<Animator>();
-                animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-                fp.graph = PlayableGraph.Create("Fiesta_Walk_" + compName);
-                fp.graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-                var output = AnimationPlayableOutput.Create(fp.graph, "Animation", animator);
-                fp.walkPlayable = AnimationClipPlayable.Create(fp.graph, sharedWalkClip);
-                output.SetSourcePlayable(fp.walkPlayable);
-                fp.graph.Play();
+                if (t.name.ToLowerInvariant().Contains("hips"))
+                {
+                    fp.characterHips = t;
+                    break;
+                }
             }
-        }
-        else
-        {
-            // Modelo humanoide estilizado 3D con vestimenta tradicional andina (poncho de aguayo y chullo)
-            var avatar = new GameObject("Avatar_Andino_Estilizado_" + compName).transform;
-            avatar.SetParent(root, false);
-
-            var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(accent, new Vector2(1f, 1f));
-            var skinCol = new Color(0.78f, 0.54f, 0.38f);
-            var pantsCol = new Color(0.16f, 0.14f, 0.12f);
-            var bootsCol = new Color(0.28f, 0.18f, 0.10f);
-
-            // Botas de cuero
-            Part(avatar, PrimitiveType.Cube, "Bota_Izq", new Vector3(-0.22f, 0.18f, 0.04f), new Vector3(0.22f, 0.35f, 0.38f), bootsCol);
-            Part(avatar, PrimitiveType.Cube, "Bota_Der", new Vector3(0.22f, 0.18f, 0.04f), new Vector3(0.22f, 0.35f, 0.38f), bootsCol);
-
-            // Pantalones de lana
-            Part(avatar, PrimitiveType.Cylinder, "Pierna_Izq", new Vector3(-0.22f, 0.65f, 0f), new Vector3(0.20f, 0.45f, 0.20f), pantsCol);
-            Part(avatar, PrimitiveType.Cylinder, "Pierna_Der", new Vector3(0.22f, 0.65f, 0f), new Vector3(0.20f, 0.45f, 0.20f), pantsCol);
-
-            // Poncho Andino con tejido de aguayo
-            var poncho = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            poncho.name = "Poncho_Andino";
-            poncho.transform.SetParent(avatar, false);
-            poncho.transform.localPosition = new Vector3(0f, 1.45f, 0f);
-            poncho.transform.localScale = new Vector3(1.10f, 0.95f, 0.72f);
-            poncho.GetComponent<Renderer>().sharedMaterial = aguayoMat;
-            Destroy(poncho.GetComponent<Collider>());
-
-            // Franja ceremonial cruzada
-            Part(avatar, PrimitiveType.Cube, "Franja_Aguayo", new Vector3(0f, 1.48f, 0f), new Vector3(1.14f, 0.18f, 0.76f), new Color(1f, 0.84f, 0.18f));
-
-            // Brazos y manos
-            Part(avatar, PrimitiveType.Cylinder, "Brazo_Izq", new Vector3(-0.62f, 1.35f, 0f), new Vector3(0.16f, 0.42f, 0.16f), accent, new Vector3(0f, 0f, 15f));
-            Part(avatar, PrimitiveType.Cylinder, "Brazo_Der", new Vector3(0.62f, 1.35f, 0f), new Vector3(0.16f, 0.42f, 0.16f), accent, new Vector3(0f, 0f, -15f));
-            Part(avatar, PrimitiveType.Sphere, "Mano_Izq", new Vector3(-0.72f, 0.88f, 0f), Vector3.one * 0.18f, skinCol);
-            Part(avatar, PrimitiveType.Sphere, "Mano_Der", new Vector3(0.72f, 0.88f, 0f), Vector3.one * 0.18f, skinCol);
-
-            // Cabeza y rostro
-            Part(avatar, PrimitiveType.Sphere, "Cabeza", new Vector3(0f, 2.22f, 0f), Vector3.one * 0.46f, skinCol);
-
-            // Chullo Andino tejido con orejeras y pompón
-            Part(avatar, PrimitiveType.Cylinder, "Cuerpo_Chullo", new Vector3(0f, 2.44f, 0f), new Vector3(0.50f, 0.20f, 0.50f), accent);
-            Part(avatar, PrimitiveType.Sphere, "Pompon_Chullo", new Vector3(0f, 2.68f, 0f), Vector3.one * 0.22f, new Color(1f, 0.88f, 0.25f));
-            Part(avatar, PrimitiveType.Cube, "Orejera_Izq", new Vector3(-0.24f, 2.30f, 0f), new Vector3(0.10f, 0.24f, 0.20f), accent);
-            Part(avatar, PrimitiveType.Cube, "Orejera_Der", new Vector3(0.24f, 2.30f, 0f), new Vector3(0.10f, 0.24f, 0.20f), accent);
-
-            fp.visualModel = avatar;
         }
 
         // Corona Dorada sobre la cabeza (visible cuando el jugador porta la Corona Real en el Minijuego Final)
@@ -1097,15 +856,20 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         torch.gameObject.SetActive(false);
         fp.torchFlameVisual = torch;
 
-        // Bicicleta opcional secundaria MTB detallada con radios y discos
+        // Bicicleta opcional secundaria MTB detallada con radios y discos (escalada a 1.32x para jugador 2.35m)
         var bikeVis = MountainBikeBuilder.BuildDetailedMtb(root, "Bicicleta_Opcional_Transporte", accent, new Color(0.95f, 0.82f, 0.20f));
+        bikeVis.localScale = Vector3.one * 1.32f;
+        fp.bikeRearWheel = bikeVis.Find("Rueda trasera");
+        fp.bikeFrontWheel = bikeVis.Find("Rueda delantera");
+        fp.bikePedals = bikeVis.Find("Pedales animados");
+        fp.bikeHandlebar = bikeVis.Find("Manubrio");
         bikeVis.gameObject.SetActive(false);
         fp.bikeVisual = bikeVis;
 
         // Flecha guía sobre el personaje
         var arrow = new GameObject("Flecha_Guia_Puestos").transform;
         arrow.SetParent(root, false);
-        arrow.localPosition = new Vector3(0f, 3.35f, 0f);
+        arrow.localPosition = new Vector3(0f, 3.15f, 0f);
         Part(arrow, PrimitiveType.Cube, "Astil", Vector3.zero, new Vector3(0.16f, 0.08f, 0.65f), new Color(1f, 0.86f, 0.18f));
         Part(arrow, PrimitiveType.Cube, "PuntaIzq", new Vector3(-0.14f, 0f, 0.25f), new Vector3(0.32f, 0.08f, 0.12f), new Color(0.24f, 0.98f, 0.54f), new Vector3(0f, 38f, 0f));
         Part(arrow, PrimitiveType.Cube, "PuntaDer", new Vector3(0.14f, 0f, 0.25f), new Vector3(0.32f, 0.08f, 0.12f), new Color(0.24f, 0.98f, 0.54f), new Vector3(0f, -38f, 0f));
@@ -1116,7 +880,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
 
     /// <summary>
     /// Configura SIEMPRE DOS CÁMARAS INDEPENDIENTES (Cámara 1 Izquierda para Heleuterio J1 y Cámara 2 Derecha para Silverio J2)
-    /// para que cada jugador tenga su propia vista 3D tanto explorando la kermés como dentro de cada minijuego 3D.
+    /// con Skybox atmosférico, post-procesado y sombras URP habilitadas.
     /// </summary>
     void ConfigureTwoPlayerCameras()
     {
@@ -1129,8 +893,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             cam1.tag = "MainCamera";
             cam1.gameObject.AddComponent<AudioListener>();
         }
-        cam1.clearFlags = CameraClearFlags.SolidColor;
-        cam1.backgroundColor = new Color(0.08f, 0.04f, 0.18f, 1f);
+        cam1.clearFlags = CameraClearFlags.Skybox;
+        cam1.backgroundColor = new Color(0.32f, 0.62f, 0.92f, 1f);
+        cam1.farClipPlane = 1400f;
+        var u1 = cam1.GetComponent<UniversalAdditionalCameraData>() ?? cam1.gameObject.AddComponent<UniversalAdditionalCameraData>();
+        u1.renderPostProcessing = true;
+        u1.renderShadows = true;
         participants[0].cam = cam1;
 
         var cam2Obj = GameObject.Find("Camara_Jugador2_Fiesta");
@@ -1140,8 +908,12 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
             cam2Obj = new GameObject("Camara_Jugador2_Fiesta");
             cam2 = cam2Obj.AddComponent<Camera>();
         }
-        cam2.clearFlags = CameraClearFlags.SolidColor;
-        cam2.backgroundColor = new Color(0.08f, 0.04f, 0.18f, 1f);
+        cam2.clearFlags = CameraClearFlags.Skybox;
+        cam2.backgroundColor = new Color(0.32f, 0.62f, 0.92f, 1f);
+        cam2.farClipPlane = 1400f;
+        var u2 = cam2.GetComponent<UniversalAdditionalCameraData>() ?? cam2.gameObject.AddComponent<UniversalAdditionalCameraData>();
+        u2.renderPostProcessing = true;
+        u2.renderShadows = true;
         participants[1].cam = cam2;
 
         if (currentMode == FiestaGameMode.Individual_1J)
@@ -1171,7 +943,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         part.transform.localScale = scale;
         part.transform.localEulerAngles = rotation;
         part.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = color };
-        Destroy(part.GetComponent<Collider>());
+        SafeDestroy(part.GetComponent<Collider>());
         return part.transform;
     }
 
@@ -1321,11 +1093,30 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         fp.root.position = fp.worldPos;
         fp.root.rotation = Quaternion.Euler(0f, fp.headingYaw, 0f);
 
-        if (fp.walkPlayable.IsValid() && sharedWalkClip != null && sharedWalkClip.length > 0.05f)
+        if (fp.visualModel != null)
         {
-            double t = fp.walkPlayable.GetTime();
-            if (t >= sharedWalkClip.length) fp.walkPlayable.SetTime(t % sharedWalkClip.length);
-            fp.walkPlayable.SetSpeed(Mathf.Abs(fp.moveSpeed) > 0.25f ? Mathf.Lerp(0.85f, 1.75f, Mathf.Abs(fp.moveSpeed) / 12f) : 0f);
+            bool moving = Mathf.Abs(fp.moveSpeed) > 0.25f;
+            var animState = fp.mountedOnOptionalBike
+                ? AndeanCharacterSystem.CharacterAnimState.Cycle
+                : (moving ? AndeanCharacterSystem.CharacterAnimState.Walk : AndeanCharacterSystem.CharacterAnimState.Idle);
+            float animSpeed = fp.mountedOnOptionalBike
+                ? Mathf.Lerp(0.35f, 1.5f, Mathf.Abs(fp.moveSpeed) / 16f)
+                : (moving ? Mathf.Lerp(0.85f, 1.65f, Mathf.Abs(fp.moveSpeed) / 12f) : 1f);
+            AndeanCharacterSystem.SetAnimationState(fp.visualModel, animState, animSpeed);
+        }
+
+        if (fp.mountedOnOptionalBike && fp.bikeVisual != null)
+        {
+            if (fp.bikeHandlebar != null)
+                fp.bikeHandlebar.localRotation = Quaternion.Euler(0f, turn * 18f, 0f);
+            if (Mathf.Abs(fp.moveSpeed) > 0.1f)
+            {
+                float spin = fp.moveSpeed * 95f * dt;
+                if (fp.bikeRearWheel != null) fp.bikeRearWheel.Rotate(Vector3.right, spin, Space.Self);
+                if (fp.bikeFrontWheel != null) fp.bikeFrontWheel.Rotate(Vector3.right, spin, Space.Self);
+                fp.pedalPhase += fp.moveSpeed * 65f * dt;
+                if (fp.bikePedals != null) fp.bikePedals.localRotation = Quaternion.Euler(fp.pedalPhase, 0f, 0f);
+            }
         }
 
         // Actualizar flecha guía hacia el objetivo actual
@@ -1661,7 +1452,6 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
         {
             var tp = townspeople[i];
             if (tp.root == null) continue;
-            float bob = Mathf.Abs(Mathf.Sin(t * tp.bobSpeed + tp.phase)) * 0.22f;
             Vector3 walkOffset = Vector3.zero;
             if (tp.walker)
             {
@@ -1670,7 +1460,7 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
                 float dirSign = Mathf.Cos(ph) >= 0f ? 1f : -1f;
                 tp.root.localRotation = Quaternion.LookRotation(tp.walkAxis * dirSign, Vector3.up);
             }
-            tp.root.localPosition = tp.basePos + walkOffset + new Vector3(0f, bob, 0f);
+            tp.root.localPosition = tp.basePos + walkOffset;
         }
 
         for (int i = collectibles.Count - 1; i >= 0; i--)
@@ -1870,6 +1660,33 @@ public sealed class GranFiestaPucaraniLevel : MonoBehaviour
     // =========================================================================================
     // INTERFAZ HUD DIVIDIDA PARA LAS 2 CÁMARAS (SIN VENTANAS GIGANTES QUE TAPEN EL JUEGO 3D)
     // =========================================================================================
+    void LateUpdate()
+    {
+        for (int i = 0; i < participants.Count; i++)
+        {
+            var fp = participants[i];
+            if (fp == null || fp.visualModel == null) continue;
+            if (fp.mountedOnOptionalBike && fp.bikeVisual != null && fp.characterHips != null)
+            {
+                Vector3 seatAnchor = fp.bikeVisual.TransformPoint(new Vector3(0f, 0.96f, -0.26f));
+                fp.visualModel.position += seatAnchor - fp.characterHips.position;
+            }
+            else if (!fp.mountedOnOptionalBike)
+            {
+                fp.visualModel.localPosition = Vector3.zero;
+            }
+        }
+    }
+
+#if UNITY_EDITOR
+    public void EditorPreviewBuild()
+    {
+        ApplyFestiveNightAtmosphere();
+        BuildGranFiestaPlazaWorld();
+        SetupFestivalParticipants();
+    }
+#endif
+
     void PopulateRadarBlips()
     {
         radarBlipsBuffer.Clear();

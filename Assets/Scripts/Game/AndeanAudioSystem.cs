@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Sistema integral de sonido, música y efectos sonoros de la bicicleta (pedaleo, frenos, viento)
@@ -22,6 +23,7 @@ public sealed class AndeanAudioSystem : MonoBehaviour
     AudioClip successFanfareClip;
     AudioClip bikeBellClip;
     AudioClip andeanMelodyClip;
+    AudioClip mainSoundtrackClip;
     AudioClip[] instrumentNoteClips = new AudioClip[4]; // 0=Zampoña, 1=Quena, 2=Charango, 3=Bombo
 
     float pedalTimer;
@@ -55,10 +57,16 @@ public sealed class AndeanAudioSystem : MonoBehaviour
 
     public void ApplyVolumes()
     {
-        if (musicSource != null) musicSource.volume = 0.32f * MusicVolume;
-        if (windSource != null) windSource.volume = 0.10f * SfxVolume;
+        if (musicSource != null) musicSource.volume = 0.36f * MusicVolume;
+        if (windSource != null) windSource.volume = windSource.isPlaying ? 0.10f * SfxVolume : 0f;
         if (pedalSource != null) pedalSource.volume = 0.35f * SfxVolume;
         if (sfxSource != null) sfxSource.volume = 0.65f * SfxVolume;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    static void AutoEnsureAudioOnStartup()
+    {
+        EnsureInstance();
     }
 
     public static AndeanAudioSystem EnsureInstance()
@@ -86,8 +94,115 @@ public sealed class AndeanAudioSystem : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
 
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
+
         GenerateProceduralAudioClips();
         SetupAudioSources();
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Instance = null;
+        }
+    }
+
+    void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        SynchronizeSceneAudio(scene);
+    }
+
+    AudioClip ResolveMainSoundtrackClip()
+    {
+        if (mainSoundtrackClip != null && mainSoundtrackClip != andeanMelodyClip)
+            return mainSoundtrackClip;
+
+        var fromResources = Resources.Load<AudioClip>("Audio/Caporales Alegre");
+        if (fromResources != null)
+        {
+            mainSoundtrackClip = fromResources;
+            return mainSoundtrackClip;
+        }
+
+        foreach (var src in FindObjectsByType<AudioSource>(FindObjectsInactive.Include))
+        {
+            if (src == null || src.gameObject == gameObject || src.clip == null) continue;
+            if (src.gameObject.name == "Audio"
+                || src.clip.name.IndexOf("Caporales", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                mainSoundtrackClip = src.clip;
+                return mainSoundtrackClip;
+            }
+        }
+
+#if UNITY_EDITOR
+        var fromEditor = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Caporales Alegre.mp3");
+        if (fromEditor != null)
+        {
+            mainSoundtrackClip = fromEditor;
+            return mainSoundtrackClip;
+        }
+#endif
+
+        if (mainSoundtrackClip == null)
+            mainSoundtrackClip = andeanMelodyClip;
+        return mainSoundtrackClip;
+    }
+
+    void SynchronizeSceneAudio(Scene scene)
+    {
+        AudioClip targetClip = ResolveMainSoundtrackClip();
+
+        // Silenciar/deshabilitar fuentes duplicadas de música en escenas (ej. "Audio" en Menu.unity)
+        foreach (var src in FindObjectsByType<AudioSource>(FindObjectsInactive.Include))
+        {
+            if (src == null || src.gameObject == gameObject) continue;
+            bool isSceneMusic = src.gameObject.name == "Audio"
+                || (targetClip != null && src.clip == targetClip)
+                || (src.clip != null && src.clip.name.IndexOf("Caporales", System.StringComparison.OrdinalIgnoreCase) >= 0);
+            if (isSceneMusic)
+            {
+                if (src.isPlaying) src.Stop();
+                src.mute = true;
+                src.playOnAwake = false;
+                src.enabled = false;
+            }
+        }
+
+        if (musicSource != null)
+        {
+            if (targetClip != null && musicSource.clip != targetClip)
+            {
+                musicSource.clip = targetClip;
+                musicSource.loop = true;
+                musicSource.Play();
+            }
+            else if (!musicSource.isPlaying && musicSource.clip != null)
+            {
+                musicSource.loop = true;
+                musicSource.Play();
+            }
+        }
+
+        if (FindAnyObjectByType<AudioListener>() == null)
+        {
+            var listenerGo = new GameObject("AudioListener_Escena");
+            listenerGo.AddComponent<AudioListener>();
+            if (scene.IsValid() && scene.isLoaded)
+                SceneManager.MoveGameObjectToScene(listenerGo, scene);
+        }
+
+        string lower = (scene.name ?? string.Empty).ToLowerInvariant();
+        if (lower == "menu" || lower == "opciones" || lower == "nivel 3" || lower == "nivel3" || lower == "samplescene")
+        {
+            StopBikeLoopSounds();
+        }
+
+        AudioListener.volume = MasterVolume;
+        ApplyVolumes();
     }
 
     void GenerateProceduralAudioClips()
@@ -112,21 +227,16 @@ public sealed class AndeanAudioSystem : MonoBehaviour
         musicSource = gameObject.AddComponent<AudioSource>();
         musicSource.loop = true;
         musicSource.spatialBlend = 0f;
-        musicSource.volume = 0.28f;
-
-        AudioClip importedMusic = null;
-#if UNITY_EDITOR
-        importedMusic = UnityEditor.AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/Caporales Alegre.mp3");
-#endif
-        musicSource.clip = importedMusic != null ? importedMusic : andeanMelodyClip;
+        musicSource.volume = 0.27f;
+        musicSource.clip = ResolveMainSoundtrackClip();
         musicSource.Play();
 
         windSource = gameObject.AddComponent<AudioSource>();
         windSource.clip = windLoopClip;
         windSource.loop = true;
         windSource.spatialBlend = 0f;
-        windSource.volume = 0.08f;
-        windSource.Play();
+        windSource.volume = 0f;
+        windSource.playOnAwake = false;
 
         pedalSource = gameObject.AddComponent<AudioSource>();
         pedalSource.spatialBlend = 0f;
@@ -140,7 +250,7 @@ public sealed class AndeanAudioSystem : MonoBehaviour
         MusicVolume = PlayerPrefs.GetFloat("volumen_musica", 0.75f);
         SfxVolume = PlayerPrefs.GetFloat("volumen_sfx", 0.85f);
         AudioListener.volume = MasterVolume;
-        ApplyVolumes();
+        SynchronizeSceneAudio(SceneManager.GetActiveScene());
     }
 
     /// <summary>
@@ -154,10 +264,22 @@ public sealed class AndeanAudioSystem : MonoBehaviour
         // 1. Sonido de Viento del Altiplano (aumenta con la velocidad y la altura de salto)
         if (windSource != null)
         {
-            float targetWindVol = Mathf.Lerp(0.06f, 0.42f, normalizedSpeed) + (isAirborne ? 0.15f : 0f);
-            windSource.volume = Mathf.Lerp(windSource.volume, targetWindVol, dt * 5f);
-            windSource.pitch = Mathf.Lerp(0.82f, 1.45f, normalizedSpeed) + (isAirborne ? 0.2f : 0f);
-            if (!windSource.isPlaying) windSource.Play();
+            if (normalizedSpeed > 0.05f || isAirborne)
+            {
+                float targetWindVol = (Mathf.Lerp(0.04f, 0.32f, normalizedSpeed) + (isAirborne ? 0.12f : 0f)) * SfxVolume;
+                windSource.volume = Mathf.Lerp(windSource.volume, targetWindVol, dt * 5f);
+                windSource.pitch = Mathf.Lerp(0.82f, 1.45f, normalizedSpeed) + (isAirborne ? 0.2f : 0f);
+                if (!windSource.isPlaying) windSource.Play();
+            }
+            else
+            {
+                windSource.volume = Mathf.Lerp(windSource.volume, 0f, dt * 8f);
+                if (windSource.volume <= 0.005f && windSource.isPlaying)
+                {
+                    windSource.volume = 0f;
+                    windSource.Stop();
+                }
+            }
         }
 
         // 2. Sonido rítmico de Pedaleo y Cadena de la bicicleta
@@ -188,7 +310,10 @@ public sealed class AndeanAudioSystem : MonoBehaviour
     public void StopBikeLoopSounds()
     {
         if (windSource != null)
-            windSource.volume = 0.05f;
+        {
+            windSource.volume = 0f;
+            if (windSource.isPlaying) windSource.Stop();
+        }
     }
 
     public void PlayBrakeSound()

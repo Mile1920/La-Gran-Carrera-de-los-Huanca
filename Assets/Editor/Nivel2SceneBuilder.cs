@@ -12,9 +12,8 @@ public static class Nivel2SceneBuilder
 {
     const string ScenePath = "Assets/Scenes/Nivel2_Recoleccion.unity";
     const string MaterialsPath = "Assets/Materials/Nivel2";
-    const string FlyingCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
-    const string UpgradeMarkerName = "Paisaje_Realista_Andino";
-    const string UpgradePrefKey = "Nivel2_RealisticAndean_V5";
+    const string UpgradeMarkerName = "Terreno_Pucarani_Nivel2";
+    const string UpgradePrefKey = "Nivel2_Stylized3D_V7";
 
     static Nivel2SceneBuilder()
     {
@@ -32,6 +31,8 @@ public static class Nivel2SceneBuilder
     static void EnsureSceneExists()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+        if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Entorno/Prefab_Casa_Adobe_A.prefab") == null)
+            return;
         bool missing = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null;
         bool needsUpgrade = !EditorPrefs.GetBool(UpgradePrefKey, false);
         var active = SceneManager.GetActiveScene();
@@ -50,7 +51,7 @@ public static class Nivel2SceneBuilder
     static void RebuildFromMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-        if (!EditorUtility.DisplayDialog("Nivel 2", "Se reemplazará solo la escena Nivel2_Recoleccion con la versión realista y los 2 personajes de Flying Bicycle Kick. ¿Continuar?", "Crear escena", "Cancelar")) return;
+        if (!EditorUtility.DisplayDialog("Nivel 2", "Se reemplazará solo la escena Nivel2_Recoleccion con la versión estilizada 3D y los Prefabs de Heleuterio y Silverio. ¿Continuar?", "Crear escena", "Cancelar")) return;
         CreateScene();
         EditorPrefs.SetBool(UpgradePrefKey, true);
     }
@@ -80,9 +81,10 @@ public static class Nivel2SceneBuilder
 
         Scene previous = SceneManager.GetActiveScene();
         bool wasViewingNivel2 = previous.path == ScenePath;
+        bool useSingleScene = wasViewingNivel2 || string.IsNullOrEmpty(previous.path);
         Scene scene;
 
-        if (wasViewingNivel2)
+        if (useSingleScene)
         {
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SceneManager.SetActiveScene(scene);
@@ -106,7 +108,7 @@ public static class Nivel2SceneBuilder
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
 
-        if (!wasViewingNivel2)
+        if (!useSingleScene)
         {
             if (previous.IsValid() && previous.isLoaded) SceneManager.SetActiveScene(previous);
             EditorSceneManager.CloseScene(scene, true);
@@ -114,18 +116,13 @@ public static class Nivel2SceneBuilder
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("Escena Nivel2_Recoleccion reconstruida con terreno 3D realista, materiales PBR, personajes Flying Bicycle Kick y cámaras partidas verticalmente.");
+        Debug.Log("Escena Nivel2_Recoleccion reconstruida con Prefabs estilizados 3D, bicicletas MTB detalladas y personajes Heleuterio/Silverio.");
     }
 
     static void BuildEnvironment(Material dirt, Material path, Material plaster, Material cream, Material roof, Material wood, Material stone, Material gold, Material warmWindow)
     {
         var world = Group("Escenario");
-        Cube(world, "Pampa del Altiplano", new Vector3(0, -.45f, 0), new Vector3(130, .8f, 140), dirt);
-        Cube(world, "Camino del pueblo", new Vector3(0, .015f, -1), new Vector3(11.4f, .12f, 102), path);
-
-        var plazaMat = MaterialAsset("PiedraPlaza", new Color(.50f, .44f, .38f));
-        Cube(world, "Plazoleta del mercado", new Vector3(0, .025f, 0), new Vector3(29, .12f, 23), plazaMat);
-        Cylinder(world, "Círculo central de piedra", new Vector3(0, .04f, 0), new Vector3(13.5f, .04f, 13.5f), stone, false);
+        AndeanTerrainSystem.BuildVillageTerrain(world, "Assets/Materials/Nivel2/Terrain/Nivel2_TerrainData.asset");
 
         House(world, "Casa de adobe norte", new Vector3(-18, 0, 18), plaster, roof, wood, stone, warmWindow, 7.8f, 6.6f);
         House(world, "Casa de adobe sur", new Vector3(18, 0, 15), cream, roof, wood, stone, warmWindow, 8.2f, 7f);
@@ -139,52 +136,93 @@ public static class Nivel2SceneBuilder
         Fence(world, new Vector3(-30, .1f, 5), new Vector3(-30, .1f, 31), wood);
         Fence(world, new Vector3(30, .1f, -16), new Vector3(30, .1f, 12), wood);
 
+        // Colisionadores perimetrales invisibles (sin muros de piedra geométricos visibles)
         var boundary = Group("Límites del área jugable", world);
-        Cube(boundary, "Límite oeste", new Vector3(-47, 1, 0), new Vector3(1, 2.2f, 104), stone);
-        Cube(boundary, "Límite este", new Vector3(47, 1, 0), new Vector3(1, 2.2f, 104), stone);
-        Cube(boundary, "Límite norte", new Vector3(0, 1, 51), new Vector3(94, 2.2f, 1), stone);
-        Cube(boundary, "Límite sur", new Vector3(0, 1, -51), new Vector3(94, 2.2f, 1), stone);
-        Sign(world, "PLAZA DEL PUEBLO", new Vector3(0, 0, 9.5f), wood, gold);
+        CreateInvisibleWall(boundary, "Límite oeste", new Vector3(-102, 1, 0), new Vector3(2, 4f, 206));
+        CreateInvisibleWall(boundary, "Límite este",  new Vector3( 102, 1, 0), new Vector3(2, 4f, 206));
+        CreateInvisibleWall(boundary, "Límite norte", new Vector3(0, 1,  102), new Vector3(206, 4f, 2));
+        CreateInvisibleWall(boundary, "Límite sur",   new Vector3(0, 1, -102), new Vector3(206, 4f, 2));
+        Sign(world, "PLAZA DEL PUEBLO", new Vector3(0, 0, 11.5f), wood, gold);
+    }
+
+    static void CreateInvisibleWall(Transform parent, string name, Vector3 pos, Vector3 size)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        var bc = go.AddComponent<BoxCollider>();
+        bc.size = size;
     }
 
     static void House(Transform parent, string name, Vector3 p, Material wall, Material roof, Material wood, Material stone, Material warmWindow, float width, float depth)
     {
-        var g = Group(name, parent);
-        Cube(g, "Zócalo de piedra", p + Vector3.up * .32f, new Vector3(width + .22f, .64f, depth + .22f), stone, false);
-        Cube(g, "Muros de adobe", p + Vector3.up * 1.85f, new Vector3(width, 3.5f, depth), wall);
-        var top = p + Vector3.up * 3.8f;
-        Cube(g, "Techo inclinado A", top + new Vector3(-width * .25f, .2f, 0), new Vector3(width * .74f, .36f, depth + 1.35f), roof, false).transform.rotation = Quaternion.Euler(0, 0, -28);
-        Cube(g, "Techo inclinado B", top + new Vector3(width * .25f, .2f, 0), new Vector3(width * .74f, .36f, depth + 1.35f), roof, false).transform.rotation = Quaternion.Euler(0, 0, 28);
-        Cube(g, "Cumbrera de teja", top + new Vector3(0, .95f, 0), new Vector3(.45f, .28f, depth + 1.4f), roof, false);
-        Cube(g, "Chimenea de adobe", top + new Vector3(width * .26f, .95f, depth * .22f), new Vector3(.65f, 1.2f, .65f), stone, false);
-        Cube(g, "Puerta de madera", p + new Vector3(0, 1.1f, -depth * .5f - .07f), new Vector3(1.4f, 2.2f, .18f), wood, false);
-        for (int side = -1; side <= 1; side += 2)
+        string prefabPath = name.Contains("Posada")
+            ? "Assets/Resources/Prefabs/Entorno/Prefab_Posada_Andina.prefab"
+            : (Mathf.Abs(name.GetHashCode()) % 2 == 0
+                ? "Assets/Resources/Prefabs/Entorno/Prefab_Casa_Adobe_A.prefab"
+                : "Assets/Resources/Prefabs/Entorno/Prefab_Casa_Adobe_B.prefab");
+
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if (prefab != null)
         {
-            Cube(g, "Marco de ventana", p + new Vector3(side * width * .29f, 2.15f, -depth * .5f - .08f), new Vector3(1.18f, .92f, .14f), wood, false);
-            Cube(g, "Cristal iluminado", p + new Vector3(side * width * .29f, 2.15f, -depth * .5f - .12f), new Vector3(.92f, .68f, .08f), warmWindow, false);
+            var g = Group(name, parent);
+            g.position = p;
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, g);
+            inst.name = prefab.name;
+            inst.transform.localPosition = Vector3.zero;
+            float yaw = p.x < -5f ? -90f : (p.x > 5f ? 90f : (p.z > 0f ? 0f : 180f));
+            inst.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            inst.transform.localScale = new Vector3(width / 8.2f, 1f, depth / 6.5f);
+            var col = g.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 2.1f, 0f);
+            col.size = new Vector3(width, 4.2f, depth);
+            return;
         }
-        Cube(g, "Dintel de madera", p + new Vector3(0, 2.38f, -depth * .5f - .16f), new Vector3(2.2f, .20f, .22f), wood, false);
+
+        var fg = Group(name, parent);
+        Cube(fg, "Muros de adobe", p + Vector3.up * 1.85f, new Vector3(width, 3.5f, depth), wall);
     }
 
     static void Fence(Transform parent, Vector3 a, Vector3 b, Material wood)
     {
         var g = Group("Cerca de madera", parent);
-        int count = 9;
-        for (int i = 0; i <= count; i++)
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Entorno/Prefab_Cerca_Madera.prefab");
+        float dist = Vector3.Distance(a, b);
+        Vector3 dir = (b - a).normalized;
+        if (prefab != null && dist > 0.5f)
         {
-            Vector3 p = Vector3.Lerp(a, b, (float)i / count);
-            Cylinder(g, "Poste", p + Vector3.up * .55f, new Vector3(.18f, .58f, .18f), wood, false);
+            int segs = Mathf.Max(1, Mathf.RoundToInt(dist / 5.8f));
+            Quaternion rot = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, 90f, 0f);
+            for (int i = 0; i < segs; i++)
+            {
+                Vector3 pos = Vector3.Lerp(a, b, (i + 0.5f) / segs);
+                var seg = (GameObject)PrefabUtility.InstantiatePrefab(prefab, g);
+                seg.name = "Cerca_Madera_" + i;
+                seg.transform.position = pos;
+                seg.transform.rotation = rot;
+            }
+            return;
         }
-        for (int y = 0; y < 2; y++)
-            Cube(g, "Travesaño", (a + b) * .5f + Vector3.up * (.38f + y * .45f), new Vector3(.12f, .12f, Vector3.Distance(a, b)), wood, false);
+        Cube(g, "Travesaño", (a + b) * .5f + Vector3.up * .55f, new Vector3(.12f, .12f, dist), wood, false);
     }
 
     static void Sign(Transform parent, string label, Vector3 p, Material wood, Material gold)
     {
         var g = Group("Señal de bienvenida", parent);
-        Cylinder(g, "Poste izq", p + new Vector3(-1.35f, 1.4f, 0), new Vector3(.18f, 1.4f, .18f), wood, false);
-        Cylinder(g, "Poste der", p + new Vector3(1.35f, 1.4f, 0), new Vector3(.18f, 1.4f, .18f), wood, false);
-        Cube(g, "Tabla del letrero", p + Vector3.up * 2.55f, new Vector3(3.4f, .95f, .22f), wood, false);
+        var senalPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Entorno/Prefab_Senal_Ruta_Andina.prefab");
+        if (senalPrefab != null)
+        {
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(senalPrefab, g);
+            inst.name = "Poste_Plaza_Andino";
+            inst.transform.position = p;
+            inst.transform.localScale = Vector3.one * 1.45f;
+        }
+        else
+        {
+            Cylinder(g, "Poste izq", p + new Vector3(-1.35f, 1.4f, 0), new Vector3(.18f, 1.4f, .18f), wood, false);
+            Cylinder(g, "Poste der", p + new Vector3(1.35f, 1.4f, 0), new Vector3(.18f, 1.4f, .18f), wood, false);
+            Cube(g, "Tabla del letrero", p + Vector3.up * 2.55f, new Vector3(3.4f, .95f, .22f), wood, false);
+        }
         TextMesh text = new GameObject("Texto - " + label, typeof(TextMesh)).GetComponent<TextMesh>();
         text.transform.SetParent(g);
         text.transform.position = p + new Vector3(0, 2.55f, -.14f);
@@ -201,18 +239,25 @@ public static class Nivel2SceneBuilder
     {
         var g = Group("Taller");
         Vector3 p = new Vector3(0, 0, 39);
-        var stone = MaterialAsset("Piedra", new Color(.46f, .42f, .38f));
-        House(g, "Taller rústico", p, plaster, roof, wood, stone, warmWindow, 13.5f, 9.2f);
-        Cube(g, "Letrero del taller", p + new Vector3(0, 4.2f, -4.75f), new Vector3(5.6f, .95f, .24f), wood, false);
-
-        Cylinder(g, "Rueda repuesto izq", p + new Vector3(-4.2f, .65f, -4.75f), new Vector3(.65f, .08f, .65f), dark, false).transform.rotation = Quaternion.Euler(90, 0, 0);
-        Cylinder(g, "Rueda repuesto der", p + new Vector3(4.2f, .65f, -4.75f), new Vector3(.65f, .08f, .65f), dark, false).transform.rotation = Quaternion.Euler(90, 0, 0);
+        var tallerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Entorno/Prefab_Taller_Don_Braulio.prefab");
+        if (tallerPrefab != null)
+        {
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(tallerPrefab, g);
+            inst.name = "Taller_Don_Braulio_Edificio";
+            inst.transform.position = p;
+            inst.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+        }
+        else
+        {
+            var stone = MaterialAsset("Piedra", new Color(.46f, .42f, .38f));
+            House(g, "Taller rústico", p, plaster, roof, wood, stone, warmWindow, 13.5f, 9.2f);
+        }
 
         var tm = new GameObject("TALLER - letrero", typeof(TextMesh)).GetComponent<TextMesh>();
         tm.transform.SetParent(g);
-        tm.transform.position = p + new Vector3(0, 4.2f, -4.90f);
+        tm.transform.position = p + new Vector3(0, 4.45f, -6.2f);
         tm.transform.rotation = Quaternion.Euler(0, 0, 0);
-        tm.text = "TALLER DE BICICLETAS";
+        tm.text = "TALLER DE BICICLETAS DON BRAULIO";
         tm.fontSize = 48;
         tm.characterSize = .085f;
         tm.fontStyle = FontStyle.Bold;
@@ -231,6 +276,15 @@ public static class Nivel2SceneBuilder
     {
         var root = Group("ObjetosRecolectables");
         string[] names = { "Pan de Laja", "Chuño", "Llave inglesa", "Choclo", "Refresco hervido", "Tuercas" };
+        string[] prefabFiles =
+        {
+            "Prefab_Item_PanDeLaja.prefab",
+            "Prefab_Item_Chuno.prefab",
+            "Prefab_Item_LlaveInglesa.prefab",
+            "Prefab_Item_Choclo.prefab",
+            "Prefab_Item_RefrescoHervido.prefab",
+            "Prefab_Item_Tuercas.prefab"
+        };
         Vector3[] positions =
         {
             new Vector3(-9, 0, -23), new Vector3(11, 0, -13),
@@ -241,35 +295,20 @@ public static class Nivel2SceneBuilder
         {
             var item = Group(names[i], root);
             item.position = positions[i];
-            Material m = i == 2 || i == 5 ? gold : i == 3 ? MaterialAsset("MaizDorado", new Color(.95f, .74f, .15f)) : i == 4 ? blue : i == 0 ? MaterialAsset("PanDeLaja", new Color(.80f, .60f, .34f)) : wood;
-            GameObject shape;
-            if (i == 2)
+            var itemPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Items/" + prefabFiles[i]);
+            if (itemPrefab != null)
             {
-                shape = Primitive(item, PrimitiveType.Cylinder, "Llave", new Vector3(0, .9f, 0), new Vector3(.18f, .65f, .18f), m);
-                shape.transform.rotation = Quaternion.Euler(90, 0, 0);
-                Sphere(item, "Cabeza de llave", new Vector3(0, 1.5f, 0), Vector3.one * .45f, m, false);
-            }
-            else if (i == 5)
-            {
-                for (int n = 0; n < 3; n++) Primitive(item, PrimitiveType.Cylinder, "Tuerca", new Vector3((n - 1) * .35f, .75f, 0), Vector3.one * .3f, m);
-                shape = Sphere(item, "Brillo", new Vector3(0, .95f, 0), Vector3.one * .2f, m, false);
-            }
-            else if (i == 3)
-            {
-                shape = Primitive(item, PrimitiveType.Capsule, "Mazorca", new Vector3(0, .8f, 0), new Vector3(.55f, .35f, .35f), m);
-                shape.transform.rotation = Quaternion.Euler(0, 0, 90);
-                for (int n = -1; n <= 1; n++) Primitive(item, PrimitiveType.Cube, "Grano", new Vector3(n * .16f, .82f, -.22f), Vector3.one * .10f, MaterialAsset("GranoMaiz", new Color(1, .84f, .22f)));
-            }
-            else if (i == 4)
-            {
-                shape = Primitive(item, PrimitiveType.Cylinder, "Botella de refresco", new Vector3(0, .72f, 0), new Vector3(.25f, .62f, .25f), m);
-                Primitive(item, PrimitiveType.Cylinder, "Tapa", new Vector3(0, 1.38f, 0), new Vector3(.12f, .1f, .12f), gold);
+                var model = (GameObject)PrefabUtility.InstantiatePrefab(itemPrefab, item);
+                model.name = prefabFiles[i].Replace(".prefab", "");
+                model.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one * 1.35f;
             }
             else
             {
-                shape = Primitive(item, PrimitiveType.Sphere, names[i], new Vector3(0, .68f, 0), new Vector3(.75f, .42f, .65f), m);
+                Primitive(item, PrimitiveType.Sphere, names[i], new Vector3(0, .68f, 0), new Vector3(.75f, .42f, .65f), gold, default, false);
             }
-            Primitive(item, PrimitiveType.Cylinder, "Base de objeto", new Vector3(0, .08f, 0), new Vector3(.85f, .07f, .85f), gold);
+
             var trigger = item.gameObject.AddComponent<SphereCollider>();
             trigger.isTrigger = true;
             trigger.radius = 1.65f;
@@ -287,16 +326,10 @@ public static class Nivel2SceneBuilder
         managerObject.transform.SetParent(Group("Sistemas"));
         var manager = managerObject.AddComponent<Nivel2Manager>();
 
-        var flyingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FlyingCharacterFbxPath);
-        AnimationClip flyingClip = null;
-        foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(FlyingCharacterFbxPath))
-        {
-            if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
-            {
-                flyingClip = clip;
-                break;
-            }
-        }
+        var bike1Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Bikes/Prefab_MTB_Heleuterio.prefab");
+        var bike2Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Bikes/Prefab_MTB_Silverio.prefab");
+        var char1Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Personajes/Prefab_Heleuterio.prefab");
+        var char2Prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Resources/Prefabs/Personajes/Prefab_Silverio.prefab");
 
         for (int p = 1; p <= 2; p++)
         {
@@ -304,41 +337,39 @@ public static class Nivel2SceneBuilder
             player.transform.SetParent(root);
             player.transform.position = new Vector3(p == 1 ? -2.6f : 2.6f, 0, -39);
             player.AddComponent<CapsuleCollider>().height = 2.6f;
-            var bike = new GameObject("Bicicleta y ciclista").transform;
-            bike.SetParent(player.transform, false);
-            var frame = p == 1 ? blue : red;
-            Wheel(bike, "Rueda trasera", new Vector3(0, .55f, -.95f), dark);
-            Wheel(bike, "Rueda delantera", new Vector3(0, .55f, .95f), dark);
-            Primitive(bike, PrimitiveType.Cube, "Cuadro", new Vector3(0, .95f, 0), new Vector3(.13f, .13f, 1.7f), frame);
-            Primitive(bike, PrimitiveType.Cube, "Barra del cuadro", new Vector3(0, .88f, .48f), new Vector3(.11f, .85f, .11f), frame, new Vector3(24, 0, 0));
-            Primitive(bike, PrimitiveType.Cube, "Manubrio", new Vector3(0, 1.15f, 1.02f), new Vector3(.82f, .08f, .08f), dark);
-            Primitive(bike, PrimitiveType.Cube, "Asiento", new Vector3(0, 1.38f, -.35f), new Vector3(.48f, .12f, .25f), dark);
 
-            if (flyingPrefab != null)
+            var bPrefab = p == 1 ? bike1Prefab : bike2Prefab;
+            Transform bike;
+            if (bPrefab != null)
             {
-                var flyingChar = (GameObject)PrefabUtility.InstantiatePrefab(flyingPrefab, bike);
-                flyingChar.name = "Personaje Flying";
-                flyingChar.transform.localPosition = new Vector3(0f, 0.55f, -0.1f);
-                flyingChar.transform.localRotation = Quaternion.identity;
-                flyingChar.transform.localScale = Vector3.one;
+                var bikeGo = (GameObject)PrefabUtility.InstantiatePrefab(bPrefab, player.transform);
+                bikeGo.name = "Bicicleta y ciclista";
+                bike = bikeGo.transform;
+                bike.localPosition = Vector3.zero;
+                bike.localRotation = Quaternion.identity;
             }
             else
             {
-                Primitive(bike, PrimitiveType.Capsule, "Poncho del ciclista", new Vector3(0, 2.15f, -.05f), new Vector3(.68f, .95f, .5f), frame, new Vector3(-10, 0, 0));
-                Sphere(bike, "Rostro", new Vector3(0, 3.05f, .13f), new Vector3(.55f, .62f, .55f), skin, false);
-                Primitive(bike, PrimitiveType.Cylinder, "Sombrero", new Vector3(0, 3.43f, .1f), new Vector3(.82f, .15f, .82f), p == 1 ? gold : dark);
+                bike = MountainBikeBuilder.BuildDetailedMtb(player.transform, "Bicicleta y ciclista",
+                    p == 1 ? new Color(0.14f, 0.48f, 0.94f) : new Color(0.90f, 0.20f, 0.16f),
+                    p == 1 ? new Color(0.98f, 0.78f, 0.16f) : new Color(0.14f, 0.86f, 0.80f), false);
+            }
+
+            var cPrefab = p == 1 ? char1Prefab : char2Prefab;
+            if (cPrefab != null)
+            {
+                var rider = (GameObject)PrefabUtility.InstantiatePrefab(cPrefab, bike);
+                rider.name = "Personaje Ciclista";
+                rider.transform.localPosition = new Vector3(0f, 0.25f, -0.26f);
+                rider.transform.localRotation = Quaternion.identity;
+                RealisticEnvironmentGenerator.NormalizeCharacterHeight(rider.transform, 1.78f);
+                AndeanCharacterSystem.SetAnimationState(rider.transform, AndeanCharacterSystem.CharacterAnimState.Cycle, 1f);
             }
 
             var controller = player.AddComponent<JugadorNivel2>();
-            controller.Configure(p, bike, flyingPrefab, flyingClip);
+            controller.Configure(p, bike, null, null);
             manager.Register(controller);
         }
-    }
-
-    static void Wheel(Transform parent, string name, Vector3 pos, Material mat)
-    {
-        Primitive(parent, PrimitiveType.Cylinder, name, pos, new Vector3(.12f, .47f, .47f), mat, new Vector3(90, 0, 90));
-        Primitive(parent, PrimitiveType.Cylinder, "Buje", pos, new Vector3(.15f, .09f, .09f), MaterialAsset("Metal", new Color(.65f, .65f, .60f)), new Vector3(90, 0, 90));
     }
 
     static void BuildLightingAndCamera()
@@ -367,7 +398,7 @@ public static class Nivel2SceneBuilder
         var camera = cam.GetComponent<Camera>();
         camera.fieldOfView = 60;
         camera.nearClipPlane = .15f;
-        camera.farClipPlane = 350;
+        camera.farClipPlane = 1400;
         camera.clearFlags = CameraClearFlags.Skybox;
         camera.rect = new Rect(0f, 0f, 0.5f, 1f);
 
@@ -378,7 +409,7 @@ public static class Nivel2SceneBuilder
         var cameraTwoComponent = cameraTwo.GetComponent<Camera>();
         cameraTwoComponent.fieldOfView = 60;
         cameraTwoComponent.nearClipPlane = .15f;
-        cameraTwoComponent.farClipPlane = 350;
+        cameraTwoComponent.farClipPlane = 1400;
         cameraTwoComponent.clearFlags = CameraClearFlags.Skybox;
         cameraTwoComponent.rect = new Rect(0.5f, 0f, 0.5f, 1f);
     }

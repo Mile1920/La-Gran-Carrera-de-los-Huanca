@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Animations;
 using UnityEngine.InputSystem;
-using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
 
 /// <summary>
@@ -14,8 +12,13 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public sealed class ThirdCalvarioLevel : MonoBehaviour
 {
-    const string FlyingCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
-    const string SilverioFbxPath = "Assets/Personajes/Catwalk Walk Forward 03.fbx";
+    static void SafeDestroy(Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
+
     const float MountainRoadWidth = 11.5f;
     const float SummitDistance = 780f;
 
@@ -89,12 +92,11 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         public string label;
         public string competitorName;
         public Transform bike;
-        public Transform rearWheel, frontWheel;
+        public Transform rearWheel, frontWheel, pedals, handlebar;
+        public float pedalPhase;
         public Transform characterRoot, characterHips;
         public Transform compassArrow;
         public ParticleSystem dustParticles;
-        public PlayableGraph graph;
-        public AnimationClipPlayable clipPlayable;
         public Camera cam;
 
         public Vector3 worldPos;
@@ -197,7 +199,6 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         requestedTwoPlayerMode = twoPlayers;
     }
 
-    AnimationClip sharedFlyingClip;
     Transform worldRoot;
     Transform summitArch;
     bool isTwoPlayerMode = true;
@@ -236,7 +237,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         if (lower.Contains("nivel 3") || lower.Contains("nivel3") || lower.Contains("nivel2") || lower.Contains("menu") || lower.Contains("opciones"))
             return;
 
-        if ((lower == "mapa_jugable" || lower.Contains("nivel1") || lower.Contains("calvario"))
+        if ((lower == "mapa_jugable" || lower.Contains("nivel1") || lower.Contains("calvario") || lower.Contains("carrera"))
             && FindAnyObjectByType<ThirdCalvarioLevel>() == null)
         {
             new GameObject("Control_Nivel1_El_Desafio_Del_Calvario").AddComponent<ThirdCalvarioLevel>();
@@ -293,10 +294,6 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var c in cyclists)
-        {
-            if (c.graph.IsValid()) c.graph.Destroy();
-        }
     }
 
     /// <summary>
@@ -339,27 +336,14 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     void BuildCalvarioMountainWorld()
     {
-        if (worldRoot != null) Destroy(worldRoot.gameObject);
+        if (worldRoot != null) SafeDestroy(worldRoot.gameObject);
         worldRoot = new GameObject("Mundo_Nivel3_El_Calvario").transform;
 
-        // 1. Suelo base de la Pampa de Pucarani (Y = -0.04) para sostener el Mapa de Blender completo
-        var groundBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        groundBase.name = "Pampa_Base_Mapa_Blender";
-        groundBase.transform.SetParent(worldRoot, false);
-        groundBase.transform.position = new Vector3(0f, -0.18f, 40f);
-        groundBase.transform.localScale = new Vector3(680f, 0.28f, 680f);
-        groundBase.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(65f, 65f));
+        // 1. Terreno continuo real de Unity (valle de Pucarani + ascenso en zig-zag al Calvario + cañada del puente)
+        //    con splatmap de circuito de tierra/grava, roca de montaña y 3 capas continuas de Cordillera Real.
+        AndeanTerrainSystem.BuildCalvarioTerrain(worldRoot, GetWorldElevationAt, ExpeditionWaypoints);
 
-        // Cordillera perimetral lejana rodeando todo el valle de Pucarani
-        RealisticEnvironmentGenerator.CreateValleyTerrainMesh(
-            worldRoot, "Cordillera Real de Pucarani",
-            new Vector3(0f, -2.5f, 60f),
-            640f, 680f, 90, 90, 22f, 260f);
-
-        // Picos nevados 3D de la Cordillera Real (Illimani y Huayna Potosí) visibles en 360 grados
-        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(worldRoot, 340f, 110f, 24);
-
-        // 2. Configurar y estilizar el Mapa de Blender "Mapa_Pucarani completo.fbx" como el escenario principal jugable
+        // 2. Configurar y estilizar el Mapa de Blender "Mapa_Pucarani completo.fbx" como el escenario urbano base
         GameObject sceneFbx = GameObject.Find("Mapa_Pucarani completo");
         if (sceneFbx != null)
         {
@@ -370,89 +354,51 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             PucaraniFbxLoader.InstantiatePucaraniCompleteMap(worldRoot, new Vector3(0f, 0.02f, -25f), Vector3.one, 0f, 440f);
         }
 
-        // 3. Esculpir el Macizo Rocoso del Cerro El Calvario en el sector Norte (Z = 60..275) y su sendero en zig-zag (switchbacks)
-        var mountainRockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.52f, 0.44f, 0.35f), new Vector2(8f, 8f));
-        var trailCobbleMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(3f, 8f));
-        var edgeStoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.64f, 0.56f, 0.46f), new Vector2(2f, 4f));
-        var markerGoldMat = new Material(RealisticEnvironmentGenerator.LitShader) { color = new Color(1.0f, 0.82f, 0.16f) };
-
-        // Terrazas del Cerro El Calvario bajo los tramos de montaña (Z = 62..255)
-        for (float z = 62f; z <= 255f; z += 10f)
-        {
-            float elev = GetWorldElevationAt(0f, z);
-            if (elev > 0.2f)
-            {
-                var terrace = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                terrace.name = "Ladera_Cerro_Calvario";
-                terrace.transform.SetParent(worldRoot, false);
-                terrace.transform.position = new Vector3(18f, elev * 0.5f - 0.15f, z);
-                terrace.transform.localScale = new Vector3(210f, elev + 0.3f, 12.5f);
-                terrace.GetComponent<Renderer>().sharedMaterial = mountainRockMat;
-            }
-        }
-
-        // Conectar los 8 Waypoints de la Expedición con sendero empedrado en zig-zag y balizas luminosas en las calles del Mapa de Blender
+        // 3. Señalética rústica y barandas naturales de madera/piedra en las curvas del circuito (cero cubos de camino)
         for (int w = 0; w < ExpeditionWaypoints.Length - 1; w++)
         {
             Vector3 pA = ExpeditionWaypoints[w];
             Vector3 pB = ExpeditionWaypoints[w + 1];
             float dist = Vector3.Distance(new Vector3(pA.x, 0f, pA.z), new Vector3(pB.x, 0f, pB.z));
-            int steps = Mathf.Max(6, Mathf.CeilToInt(dist / 9f));
+            int steps = Mathf.Max(4, Mathf.CeilToInt(dist / 16f));
 
             for (int s = 0; s < steps; s++)
             {
-                float t0 = (float)s / steps;
-                float t1 = (float)(s + 1) / steps;
-                Vector3 v0 = Vector3.Lerp(pA, pB, t0);
-                Vector3 v1 = Vector3.Lerp(pA, pB, t1);
-                v0.y = GetWorldElevationAt(v0.x, v0.z);
-                v1.y = GetWorldElevationAt(v1.x, v1.z);
+                float tMid = (s + 0.5f) / steps;
+                if (w == 3 && Mathf.Abs(tMid - 0.45f) < 0.22f) continue; // Respetar claro del puente de troncos
 
-                Vector3 mid = (v0 + v1) * 0.5f;
-                Vector3 dir = v1 - v0;
-                float segLen = dir.magnitude + 0.9f;
+                Vector3 mid = Vector3.Lerp(pA, pB, tMid);
+                mid.y = GetWorldElevationAt(mid.x, mid.z);
+                Vector3 dir = pB - pA;
+                dir.y = 0f;
                 Quaternion rot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir.normalized, Vector3.up) : Quaternion.identity;
 
-                var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                seg.name = "Sendero_Expedicion_Calvario";
-                seg.transform.SetParent(worldRoot, false);
-                seg.transform.position = mid + new Vector3(0f, -0.06f, 0f);
-                seg.transform.rotation = rot;
-                seg.transform.localScale = new Vector3(MountainRoadWidth, 0.22f, segLen);
-                seg.GetComponent<Renderer>().sharedMaterial = trailCobbleMat;
-                Destroy(seg.GetComponent<Collider>());
-
-                // En los tramos de montaña (w >= 3), añadir muros bajos de piedra de contención
                 if (w >= 3)
                 {
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        wall.transform.SetParent(seg.transform, false);
-                        wall.transform.localPosition = new Vector3(side * 0.50f, 1.35f, 0f);
-                        wall.transform.localScale = new Vector3(0.05f, 2.4f, 1.0f);
-                        wall.GetComponent<Renderer>().sharedMaterial = edgeStoneMat;
-                        Destroy(wall.GetComponent<Collider>());
+                        Vector3 edgePos = mid + rot * new Vector3(side * (MountainRoadWidth * 0.5f + 0.55f), 0f, 0f);
+                        edgePos.y = GetWorldElevationAt(edgePos.x, edgePos.z) - 0.03f;
+                        AndeanCharacterSystem.SpawnStylizedPrefab(
+                            "Prefabs/Entorno/Prefab_Baranda_Curva_Andina",
+                            worldRoot, "Baranda_Calvario_" + w + "_" + s,
+                            edgePos, rot, Vector3.one);
                     }
                 }
                 else if (s % 2 == 0)
                 {
-                    // En las calles del Mapa de Blender, colocar mojones dorados laterales que guían por las manzanas del pueblo
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        var post = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                        post.name = "Mojon_Ruta_Blender";
-                        post.transform.SetParent(worldRoot, false);
-                        post.transform.position = mid + rot * new Vector3(side * (MountainRoadWidth * 0.5f + 0.8f), 0.55f, 0f);
-                        post.transform.localScale = new Vector3(0.28f, 0.55f, 0.28f);
-                        post.GetComponent<Renderer>().sharedMaterial = markerGoldMat;
-                        Destroy(post.GetComponent<Collider>());
-                    }
+                    float side = (s % 4 == 0) ? -1f : 1f;
+                    Vector3 signPos = mid + rot * new Vector3(side * (MountainRoadWidth * 0.5f + 1.0f), 0f, 0f);
+                    signPos.y = GetWorldElevationAt(signPos.x, signPos.z) - 0.02f;
+                    AndeanCharacterSystem.SpawnStylizedPrefab(
+                        "Prefabs/Entorno/Prefab_Senal_Ruta_Andina",
+                        worldRoot, "Senal_Ruta_" + w + "_" + s,
+                        signPos, rot, Vector3.one);
                 }
             }
         }
 
-        // 4. Puntos de Descanso (4 Apachetas Sagradas distribuidas en el Mapa de Blender y las curvas del Calvario)
+        // 4. Puntos de Descanso (4 Apachetas Sagradas estilizadas)
         Vector3[] restCoords =
         {
             new Vector3(-32f, 0f, -78f),
@@ -469,10 +415,15 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             apRoot.SetParent(worldRoot, false);
             apRoot.position = rp;
 
-            Part(apRoot, PrimitiveType.Cylinder, "Aro Recuperación", new Vector3(0f, 0.08f, 0f), new Vector3(4.5f, 0.06f, 4.5f), new Color(0.22f, 0.96f, 0.54f));
-            Part(apRoot, PrimitiveType.Cylinder, "Haz Luz Apacheta", new Vector3(0f, 8.5f, 0f), new Vector3(0.45f, 8.5f, 0.45f), new Color(0.25f, 1.0f, 0.58f));
-            RealisticEnvironmentGenerator.CreateRealisticBoulder(apRoot, "Base Apacheta", new Vector3(0f, 0.45f, 0f), new Vector3(1.6f, 0.95f, 1.6f), new Color(0.62f, 0.58f, 0.52f), false);
-            RealisticEnvironmentGenerator.CreateRealisticBoulder(apRoot, "Cima Apacheta", new Vector3(0f, 1.20f, 0f), new Vector3(1.0f, 0.75f, 1.0f), new Color(0.76f, 0.72f, 0.66f), false);
+            AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Apacheta_Sagrada", apRoot, "Apacheta_Modelo", Vector3.zero, Quaternion.identity, Vector3.one * 1.15f);
+            var apLightGo = new GameObject("Luz_Apacheta");
+            apLightGo.transform.SetParent(apRoot, false);
+            apLightGo.transform.localPosition = new Vector3(0f, 1.9f, 0f);
+            var apLight = apLightGo.AddComponent<Light>();
+            apLight.type = LightType.Point;
+            apLight.color = new Color(0.98f, 0.85f, 0.50f);
+            apLight.intensity = 1.4f;
+            apLight.range = 8f;
 
             apachetas.Add(new RestApachetaPoint
             {
@@ -482,7 +433,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             });
         }
 
-        // 5. Miradores Panorámicos Ocultos en las esquinas del Mapa de Blender y balcones del Calvario (Minijuego 5)
+        // 5. Miradores Panorámicos estilizados
         string[] miradorNames =
         {
             "Mirador del Nevado Illimani",
@@ -513,8 +464,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             mRoot.SetParent(worldRoot, false);
             mRoot.position = mp;
 
-            Part(mRoot, PrimitiveType.Cylinder, "Plataforma Mirador", new Vector3(0f, 0.12f, 0f), new Vector3(4.8f, 0.14f, 4.8f), new Color(0.96f, 0.78f, 0.22f));
-            Part(mRoot, PrimitiveType.Cylinder, "Columna Mirador", new Vector3(0f, 10.0f, 0f), new Vector3(0.42f, 10.0f, 0.42f), new Color(0.95f, 0.35f, 1f));
+            AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Mirador_Andino", mRoot, "Mirador_Modelo", Vector3.zero, Quaternion.identity, Vector3.one);
 
             miradores.Add(new MiradorPoint
             {
@@ -528,22 +478,22 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             });
         }
 
-        // 6. Zonas de Viento Andino (Ráfagas laterales ambientales en laderas y pasos expuestos)
+        // 6. Zonas de Viento Andino
         CreateWindGustZones();
 
-        // 7. Las 6 Estaciones de Desafío de Montaña (en los Waypoints 1..6 del recorrido por el Mapa de Blender y el Calvario)
+        // 7. Las 6 Estaciones de Desafío de Montaña
         CreateMountainStations();
 
-        // 8. Coleccionables de Montaña y Rocas a lo largo de las calles del Mapa de Blender y la subida al Calvario
+        // 8. Coleccionables de Montaña, Rocas y Vegetación Andina
         CreateMountainCollectiblesAndRocks();
 
         // 9. Ceremonia y Gran Arco de Salida de Campeones
         BuildStartingLineCeremony();
 
-        // 10. Puente de Troncos de Montaña (Paso del Barranco Andino)
+        // 10. Puente de Troncos de Montaña
         BuildWoodenMountainBridge();
 
-        // 11. Santuario, Arco Triunfal y Podio de Premiación en la Cumbre (Waypoint 7 · Meta Final)
+        // 11. Santuario, Arco Triunfal y Podio de Premiación en la Cumbre
         BuildSummitSanctuary();
     }
 
@@ -577,11 +527,16 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             wzRoot.SetParent(worldRoot, false);
             wzRoot.position = c;
 
-            // Banderolas de viento celestes y blancas
+            Quaternion windRot = Quaternion.LookRotation(wzDirs[i], Vector3.up) * Quaternion.Euler(0f, -90f, 0f);
             for (int p = -1; p <= 1; p += 2)
             {
-                Part(wzRoot, PrimitiveType.Cylinder, "Poste Viento", new Vector3(p * 6.5f, 2.6f, 0f), new Vector3(0.22f, 2.6f, 0.22f), new Color(0.85f, 0.88f, 0.92f));
-                Part(wzRoot, PrimitiveType.Cube, "Manga Viento", new Vector3(p * 6.5f + wzDirs[i].x * 1.4f, 4.6f, 0f), new Vector3(2.4f, 0.45f, 0.35f), new Color(0.38f, 0.88f, 1f));
+                AndeanCharacterSystem.SpawnStylizedPrefab(
+                    "Prefabs/Entorno/Prefab_Manga_Viento",
+                    wzRoot,
+                    "Manga_Viento_" + p,
+                    new Vector3(p * 6.5f, 0f, 0f),
+                    windRot,
+                    Vector3.one);
             }
 
             windZones.Add(new WindGustZone
@@ -616,15 +571,6 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             "Conduce bajo fuertes ráfagas de viento cruzado de la cordillera compensando la dirección para no salirte del sendero.",
             "Elige estratégicamente tu variante final de gran altitud y gestiona tu resistencia hasta la cumbre del Calvario."
         };
-        Color[] cols =
-        {
-            new Color(0.96f, 0.68f, 0.16f),
-            new Color(0.22f, 0.82f, 0.96f),
-            new Color(0.24f, 0.92f, 0.48f),
-            new Color(0.82f, 0.34f, 0.96f),
-            new Color(0.96f, 0.36f, 0.28f),
-            new Color(1f, 0.86f, 0.22f)
-        };
 
         for (int i = 0; i < 6; i++)
         {
@@ -640,10 +586,13 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             stRoot.position = wp;
             stRoot.rotation = rot;
 
-            Part(stRoot, PrimitiveType.Cylinder, "Pilar Izq", new Vector3(-MountainRoadWidth * 0.46f, 3.4f, 0f), new Vector3(0.55f, 3.4f, 0.55f), cols[i]);
-            Part(stRoot, PrimitiveType.Cylinder, "Pilar Der", new Vector3(MountainRoadWidth * 0.46f, 3.4f, 0f), new Vector3(0.55f, 3.4f, 0.55f), cols[i]);
-            Part(stRoot, PrimitiveType.Cube, "Dintel Cumbre", new Vector3(0f, 6.4f, 0f), new Vector3(MountainRoadWidth + 1.4f, 0.85f, 0.7f), cols[i]);
-            Part(stRoot, PrimitiveType.Cylinder, "Faro Guia Estacion", new Vector3(0f, 16.0f, 0f), new Vector3(0.45f, 16.0f, 0.45f), cols[i]);
+            AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Estacion_Montana_Arco",
+                stRoot,
+                "Arco_Estacion_" + (i + 1),
+                Vector3.zero,
+                Quaternion.identity,
+                Vector3.one);
 
             stations.Add(new MountainStation
             {
@@ -675,7 +624,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
                 for (int c = 0; c < 3; c++)
                 {
                     Vector3 pos = Vector3.Lerp(pA, pB, t + c * 0.03f);
-                    pos.y = GetWorldElevationAt(pos.x, pos.z) + 0.95f;
+                    pos.y = GetWorldElevationAt(pos.x, pos.z) + 0.55f;
                     bool isSpecial = (idx % 3 == 0 && c == 2);
                     PointRewardType rt = isSpecial ? PointRewardType.MonedaEspecial : PointRewardType.Moneda;
                     int pts = isSpecial ? 15 : 5;
@@ -685,20 +634,39 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
                 if (idx % 2 == 1)
                 {
-                    Vector3 starPos = center + new Vector3((idx % 4 == 1 ? -4.2f : 4.2f), 1.15f, 0f);
-                    starPos.y = GetWorldElevationAt(starPos.x, starPos.z) + 1.15f;
+                    Vector3 starPos = center + new Vector3((idx % 4 == 1 ? -4.2f : 4.2f), 0.78f, 0f);
+                    starPos.y = GetWorldElevationAt(starPos.x, starPos.z) + 0.78f;
                     SpawnMountainCollectible($"L3_Star_{idx}", PointRewardType.Estrella, "Estrella de la Cumbre", 40, starPos);
                 }
 
-                // Rocas en el sendero de ascenso
+                // Rocas esculpidas en el sendero de ascenso
                 Vector3 rockPos = center + new Vector3(((idx % 2 == 0) ? 2.4f : -2.4f), 0f, 2.5f);
-                rockPos.y = GetWorldElevationAt(rockPos.x, rockPos.z) + 0.45f;
+                rockPos.y = GetWorldElevationAt(rockPos.x, rockPos.z);
                 var rock = RealisticEnvironmentGenerator.CreateRealisticBoulder(
                     worldRoot, "Peñasco del Calvario",
                     rockPos,
                     new Vector3(1.55f, 1.15f, 1.45f),
                     new Color(0.48f, 0.44f, 0.40f), false);
                 rockHazards.Add(rock.transform);
+
+                // Vegetación andina y peñascos en ambas laderas del Calvario (fuera del corredor vial)
+                if (w >= 3)
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float vegX = center.x + side * (10.5f + ((idx + step) % 4) * 2.8f);
+                        float vegZ = center.z + side * 1.6f;
+                        Vector3 vegPos = new Vector3(vegX, GetWorldElevationAt(vegX, vegZ), vegZ);
+                        if ((step + side) % 2 == 0)
+                            RealisticEnvironmentGenerator.CreateAndeanTree(worldRoot, vegPos, 1.1f);
+                        else
+                            AndeanCharacterSystem.SpawnStylizedPrefab(
+                                step % 3 == 1 ? "Prefabs/Entorno/Prefab_Cactus_Cardon" : "Prefabs/Entorno/Prefab_Ichu_Paja",
+                                worldRoot, "Flora_Calvario_" + idx + "_" + side, vegPos,
+                                Quaternion.Euler(0f, (idx + step) * 41f, 0f),
+                                Vector3.one * (step % 3 == 1 ? 1.05f : 1.45f));
+                    }
+                }
 
                 idx++;
             }
@@ -707,20 +675,18 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     void SpawnMountainCollectible(string id, PointRewardType type, string label, int pts, Vector3 pos)
     {
-        var go = GameObject.CreatePrimitive(type == PointRewardType.Estrella ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
-        go.name = label;
-        go.transform.SetParent(worldRoot, false);
-        go.transform.position = pos;
-
-        Color col = type == PointRewardType.Estrella
-            ? new Color(0.28f, 0.95f, 1f)
-            : (type == PointRewardType.MonedaEspecial ? new Color(1f, 0.52f, 0.14f) : new Color(1f, 0.86f, 0.14f));
-
-        go.transform.localScale = type == PointRewardType.Estrella ? Vector3.one * 0.82f : new Vector3(0.74f, 0.09f, 0.74f);
-        if (type != PointRewardType.Estrella) go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        Destroy(go.GetComponent<Collider>());
-
-        go.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = col };
+        string prefabPath = type == PointRewardType.Estrella
+            ? "Prefabs/Items/Prefab_Item_EstrellaAndina"
+            : "Prefabs/Items/Prefab_Item_MonedaAndina";
+        var go = AndeanCharacterSystem.SpawnStylizedPrefab(prefabPath, worldRoot, label, pos, Quaternion.identity, Vector3.one * 0.80f);
+        if (go == null)
+        {
+            go = GameObject.CreatePrimitive(type == PointRewardType.Estrella ? PrimitiveType.Sphere : PrimitiveType.Cylinder);
+            go.name = label;
+            go.transform.SetParent(worldRoot, false);
+            go.transform.position = pos;
+            SafeDestroy(go.GetComponent<Collider>());
+        }
 
         collectibles.Add(new MountainCollectible
         {
@@ -743,40 +709,17 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         archRoot.SetParent(worldRoot, false);
         archRoot.position = startPos;
 
-        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.48f, 0.44f, 0.38f), new Vector2(2f, 4f));
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
-        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.85f, 0.22f, 0.18f), new Vector2(4f, 1f));
-
         float halfW = MountainRoadWidth * 0.52f;
-        Part(archRoot, PrimitiveType.Cube, "Pilar Salida Izq", new Vector3(-halfW, 3.6f, 0f), new Vector3(1.1f, 7.2f, 1.1f), rockMat);
-        Part(archRoot, PrimitiveType.Cube, "Pilar Salida Der", new Vector3(halfW, 3.6f, 0f), new Vector3(1.1f, 7.2f, 1.1f), rockMat);
-        Part(archRoot, PrimitiveType.Cube, "Viga Dintel Salida", new Vector3(0f, 7.0f, 0f), new Vector3(MountainRoadWidth + 2.2f, 0.65f, 0.65f), woodMat);
+        AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Arco_Salida_Carrera", archRoot, "Arco_Salida_Modelo", Vector3.zero, Quaternion.identity, Vector3.one);
+        AddWorldLabel(archRoot, "★ GRAN CARRERA DE LOS HUANCAS · SALIDA DE CAMPEONES ★\nHELEUTERIO (J1) vs SILVERIO (J2)", 8.6f, new Color(1f, 0.92f, 0.55f));
 
-        Part(archRoot, PrimitiveType.Cube, "Cenefa Aguayo Salida", new Vector3(0f, 6.35f, 0f), new Vector3(MountainRoadWidth + 1.8f, 0.85f, 0.12f), aguayoMat);
-        var sign = Part(archRoot, PrimitiveType.Cube, "Cartel Salida", new Vector3(0f, 7.65f, 0f), new Vector3(10.5f, 1.1f, 0.18f), woodMat);
-        AddWorldLabel(sign, "★ GRAN CARRERA DE LOS HUANCAS · SALIDA DE CAMPEONES ★\nHELEUTERIO (J1) vs SILVERIO (J2)", 1.8f, new Color(1f, 0.92f, 0.55f));
-
-        Part(archRoot, PrimitiveType.Cube, "Cajon Salida J1", new Vector3(-2.8f, 0.05f, 2.5f), new Vector3(2.6f, 0.02f, 4.2f), new Color(0.18f, 0.55f, 0.95f, 0.75f));
-        Part(archRoot, PrimitiveType.Cube, "Cajon Salida J2", new Vector3(2.8f, 0.05f, 2.5f), new Vector3(2.6f, 0.02f, 4.2f), new Color(0.95f, 0.28f, 0.22f, 0.75f));
-
-        Color[] flagColors = { new Color(0.95f, 0.2f, 0.2f), new Color(0.98f, 0.75f, 0.1f), new Color(0.18f, 0.72f, 0.35f), new Color(0.2f, 0.5f, 0.95f) };
-        for (int i = 0; i < 6; i++)
-        {
-            float zOffset = -12f + i * 5.0f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Part(archRoot, PrimitiveType.Cylinder, "Poste Banderin", new Vector3(side * (halfW + 1.2f), 2.2f, zOffset), new Vector3(0.12f, 2.2f, 0.12f), woodMat);
-                Part(archRoot, PrimitiveType.Cube, "Banderin", new Vector3(side * (halfW + 1.2f), 4.1f, zOffset), new Vector3(0.04f, 0.45f, 0.95f), flagColors[i % flagColors.Length]);
-            }
-        }
-
-        // Tato Huanca (Juez Oficial de Carrera y Asistente Técnico) en el arco de largada
-        var tatoRoot = new GameObject("Juez_Tato_Huanca").transform;
-        tatoRoot.SetParent(archRoot, false);
-        tatoRoot.localPosition = new Vector3(-halfW - 2.2f, 0f, 1.8f);
-        tatoRoot.localRotation = Quaternion.Euler(0f, 40f, 0f);
-        AndeanCharacterSystem.SpawnAndeanNpc(tatoRoot, AndeanCharacterSystem.CharacterRole.TatoHuanca, 3.5f);
-        AddWorldLabel(tatoRoot, "TATO HUANCA\n★ JUEZ OFICIAL DE LARGADA ★", 3.8f, new Color(0.4f, 0.95f, 1f));
+        // Tato Huanca (Juez Oficial de Carrera) en el arco de largada
+        var tatoGo = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_TatoHuanca", archRoot, "Juez_Tato_Huanca",
+            new Vector3(-halfW - 2.2f, 0f, 1.8f), Quaternion.Euler(0f, 40f, 0f),
+            2.65f, AndeanCharacterSystem.CharacterAnimState.Cheer);
+        if (tatoGo != null)
+            AddWorldLabel(tatoGo.transform, "TATO HUANCA\n★ JUEZ OFICIAL DE LARGADA ★", 3.0f, new Color(0.4f, 0.95f, 1f));
     }
 
     void BuildWoodenMountainBridge()
@@ -784,51 +727,20 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         Vector3 pA = ExpeditionWaypoints[3];
         Vector3 pB = ExpeditionWaypoints[4];
         Vector3 bridgeCenter = Vector3.Lerp(pA, pB, 0.45f);
-        bridgeCenter.y = GetWorldElevationAt(bridgeCenter.x, bridgeCenter.z) + 1.2f;
-
-        var bridgeRoot = new GameObject("Puente_Madera_Calvario").transform;
-        bridgeRoot.SetParent(worldRoot, false);
-        bridgeRoot.position = bridgeCenter;
+        bridgeCenter.y = GetWorldElevationAt(bridgeCenter.x, bridgeCenter.z) + 0.08f;
 
         Vector3 dir = (pB - pA).normalized;
-        if (dir.sqrMagnitude > 0.001f) bridgeRoot.rotation = Quaternion.LookRotation(dir, Vector3.up);
+        Quaternion rot = dir.sqrMagnitude > 0.001f ? Quaternion.LookRotation(dir, Vector3.up) : Quaternion.identity;
 
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 4f));
-        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.46f, 0.40f, 0.35f), new Vector2(3f, 3f));
-
-        float bridgeLength = 26f;
-        float bridgeWidth = MountainRoadWidth * 0.92f;
-
-        Part(bridgeRoot, PrimitiveType.Cube, "Estribo Roca Sur", new Vector3(0f, -1.8f, -bridgeLength * 0.52f), new Vector3(bridgeWidth + 3.0f, 4.0f, 3.5f), rockMat);
-        Part(bridgeRoot, PrimitiveType.Cube, "Estribo Roca Norte", new Vector3(0f, -1.8f, bridgeLength * 0.52f), new Vector3(bridgeWidth + 3.0f, 4.0f, 3.5f), rockMat);
-
-        float[] beamX = { -bridgeWidth * 0.42f, -bridgeWidth * 0.14f, bridgeWidth * 0.14f, bridgeWidth * 0.42f };
-        for (int i = 0; i < beamX.Length; i++)
-        {
-            Part(bridgeRoot, PrimitiveType.Cylinder, "Viga Tronco " + i, new Vector3(beamX[i], -0.45f, 0f), new Vector3(0.55f, bridgeLength * 0.5f, 0.55f), woodMat, new Vector3(90f, 0f, 0f));
-        }
-
-        int plankCount = Mathf.CeilToInt(bridgeLength / 0.85f);
-        for (int p = 0; p < plankCount; p++)
-        {
-            float pz = -bridgeLength * 0.5f + p * 0.85f;
-            Part(bridgeRoot, PrimitiveType.Cube, "Tablon " + p, new Vector3(0f, 0f, pz), new Vector3(bridgeWidth, 0.18f, 0.75f), woodMat);
-        }
-
-        for (int side = -1; side <= 1; side += 2)
-        {
-            float bx = side * (bridgeWidth * 0.5f - 0.25f);
-            Part(bridgeRoot, PrimitiveType.Cube, "Pasamanos Superior", new Vector3(bx, 1.25f, 0f), new Vector3(0.18f, 0.18f, bridgeLength), woodMat);
-            Part(bridgeRoot, PrimitiveType.Cube, "Pasamanos Medio", new Vector3(bx, 0.65f, 0f), new Vector3(0.15f, 0.15f, bridgeLength), woodMat);
-
-            for (float pz = -bridgeLength * 0.48f; pz <= bridgeLength * 0.48f; pz += 3.2f)
-            {
-                Part(bridgeRoot, PrimitiveType.Cylinder, "Poste Baranda", new Vector3(bx, 0.65f, pz), new Vector3(0.16f, 0.65f, 0.16f), woodMat);
-            }
-        }
-
-        var sign = Part(bridgeRoot, PrimitiveType.Cube, "Cartel Puente", new Vector3(-bridgeWidth * 0.5f - 1.2f, 2.1f, -bridgeLength * 0.5f), new Vector3(1.8f, 0.95f, 0.15f), woodMat);
-        AddWorldLabel(sign, "PUENTE DE LOS ANDES\n★ PASO DE MONTAÑA ★", 1.4f, new Color(1f, 0.88f, 0.45f));
+        var bridgeGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Puente_Andino_Troncos",
+            worldRoot,
+            "Puente_Madera_Calvario",
+            bridgeCenter,
+            rot,
+            Vector3.one);
+        if (bridgeGo != null)
+            AddWorldLabel(bridgeGo.transform, "PUENTE DE LOS ANDES\n★ PASO DE MONTAÑA ★", 2.4f, new Color(1f, 0.88f, 0.45f));
     }
 
     void BuildSummitSanctuary()
@@ -840,90 +752,44 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         summitArch.SetParent(worldRoot, false);
         summitArch.position = summitPos;
 
-        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.50f, 0.45f, 0.38f), new Vector2(2f, 3f));
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
-        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
-        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.92f, 0.85f, 0.72f), new Vector2(3f, 2f));
-        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.88f, 0.25f, 0.18f), new Vector2(4f, 1f));
+        float halfW = MountainRoadWidth * 0.52f;
 
-        // 1. CAPILLA COLONIAL DEL CALVARIO (Fondo de la cumbre)
-        Part(summitArch, PrimitiveType.Cube, "Capilla del Calvario", new Vector3(0f, 3.8f, 14f), new Vector3(14.5f, 7.6f, 10.5f), adobeMat);
-        Part(summitArch, PrimitiveType.Cube, "Techo Capilla", new Vector3(0f, 8.2f, 14f), new Vector3(15.8f, 1.4f, 11.6f), roofMat);
-        Part(summitArch, PrimitiveType.Cube, "Campanario Capilla", new Vector3(0f, 10.8f, 10.5f), new Vector3(3.8f, 4.2f, 3.2f), adobeMat);
-        Part(summitArch, PrimitiveType.Cylinder, "Campana Bronce 1", new Vector3(-0.85f, 10.2f, 10.5f), new Vector3(0.55f, 0.55f, 0.55f), new Color(0.85f, 0.68f, 0.22f));
-        Part(summitArch, PrimitiveType.Cylinder, "Campana Bronce 2", new Vector3(0.85f, 10.2f, 10.5f), new Vector3(0.55f, 0.55f, 0.55f), new Color(0.85f, 0.68f, 0.22f));
-
-        Part(summitArch, PrimitiveType.Cube, "Cruz Base", new Vector3(0f, 0.75f, 6.5f), new Vector3(1.8f, 1.5f, 1.8f), rockMat);
-        Part(summitArch, PrimitiveType.Cube, "Cruz Mastil", new Vector3(0f, 3.2f, 6.5f), new Vector3(0.45f, 3.6f, 0.45f), rockMat);
-        Part(summitArch, PrimitiveType.Cube, "Cruz Travesaño", new Vector3(0f, 3.8f, 6.5f), new Vector3(2.2f, 0.45f, 0.45f), rockMat);
+        // 1. CAPILLA COLONIAL DEL CALVARIO (frente orientado hacia -Z viendo al arco de llegada)
+        AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Capilla_Calvario", summitArch, "Capilla_Calvario_Cumbre", new Vector3(0f, 0f, 17f), Quaternion.Euler(0f, 180f, 0f), Vector3.one);
 
         // 2. ARCO TRIUNFAL DE LLEGADA / META FINAL
-        float halfW = MountainRoadWidth * 0.52f;
-        Part(summitArch, PrimitiveType.Cube, "Pilar Meta Izq", new Vector3(-halfW, 4.2f, 0f), new Vector3(1.2f, 8.4f, 1.2f), rockMat);
-        Part(summitArch, PrimitiveType.Cube, "Pilar Meta Der", new Vector3(halfW, 4.2f, 0f), new Vector3(1.2f, 8.4f, 1.2f), rockMat);
-        Part(summitArch, PrimitiveType.Cube, "Viga Meta Dintel", new Vector3(0f, 8.2f, 0f), new Vector3(MountainRoadWidth + 2.4f, 0.85f, 0.75f), woodMat);
-        Part(summitArch, PrimitiveType.Cube, "Cenefa Aguayo Meta", new Vector3(0f, 7.35f, 0f), new Vector3(MountainRoadWidth + 1.8f, 0.95f, 0.14f), aguayoMat);
+        AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Arco_Meta_Calvario", summitArch, "Arco_Meta_Final", Vector3.zero, Quaternion.identity, Vector3.one);
+        AddWorldLabel(summitArch, "★ META FINAL · SANTUARIO DEL CALVARIO ★\n¡CAMPEÓN DE LA GRAN CARRERA DE PUCARANI!", 9.8f, new Color(1f, 0.94f, 0.45f));
 
-        var finishSign = Part(summitArch, PrimitiveType.Cube, "Cartel Meta Final", new Vector3(0f, 9.1f, 0f), new Vector3(11.5f, 1.35f, 0.2f), woodMat);
-        AddWorldLabel(finishSign, "★ META FINAL · SANTUARIO DEL CALVARIO ★\n¡CAMPEÓN DE LA GRAN CARRERA DE PUCARANI!", 2.2f, new Color(1f, 0.94f, 0.45f));
+        // 3. PODIO DE PREMIACIÓN DE 3 NIVELES + COPA DE CAMPEONES
+        AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Podio_Campeones", summitArch, "Podio_Premiacion_Andino", new Vector3(0f, 0f, 9f), Quaternion.identity, Vector3.one);
 
-        Part(summitArch, PrimitiveType.Cylinder, "Haz Dorado Cumbre", new Vector3(0f, 24f, 0f), new Vector3(0.95f, 24f, 0.95f), new Color(1f, 0.88f, 0.22f));
+        // Don Braulio y Doña Tomasa celebrando en la cumbre para la ceremonia de premiación
+        var braulioGo = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonBraulio", summitArch, "Don_Braulio_Cumbre",
+            new Vector3(-halfW - 2.5f, 0f, 2.0f), Quaternion.Euler(0f, 45f, 0f),
+            2.65f, AndeanCharacterSystem.CharacterAnimState.Cheer);
+        if (braulioGo != null)
+            AddWorldLabel(braulioGo.transform, "DON BRAULIO\n★ MAESTRO PREMIADOR DEL CALVARIO ★", 3.0f, new Color(1f, 0.94f, 0.55f));
 
-        // 3. PODIO DE PREMIACIÓN DE 3 NIVELES
-        var podiumRoot = new GameObject("Podio_Premiacion_Andino").transform;
-        podiumRoot.SetParent(summitArch, false);
-        podiumRoot.localPosition = new Vector3(0f, 0f, 8.5f);
-
-        var p1 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 1 (Oro)", new Vector3(0f, 0.7f, 0f), new Vector3(2.4f, 1.4f, 2.2f), new Color(0.95f, 0.78f, 0.15f));
-        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 1", new Vector3(0f, 1.42f, 0f), new Vector3(2.5f, 0.05f, 2.3f), aguayoMat);
-        AddWorldLabel(p1, "1º LUGAR\nORO", 1.4f, Color.white);
-
-        var p2 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 2 (Plata)", new Vector3(-2.6f, 0.48f, 0f), new Vector3(2.2f, 0.96f, 2.2f), new Color(0.78f, 0.82f, 0.86f));
-        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 2", new Vector3(-2.6f, 0.98f, 0f), new Vector3(2.3f, 0.05f, 2.3f), aguayoMat);
-        AddWorldLabel(p2, "2º LUGAR\nPLATA", 1.4f, Color.white);
-
-        var p3 = Part(podiumRoot, PrimitiveType.Cube, "Podio Nivel 3 (Bronce)", new Vector3(2.6f, 0.33f, 0f), new Vector3(2.2f, 0.66f, 2.2f), new Color(0.76f, 0.52f, 0.28f));
-        Part(podiumRoot, PrimitiveType.Cube, "Aguayo Podio 3", new Vector3(2.6f, 0.68f, 0f), new Vector3(2.3f, 0.05f, 2.3f), aguayoMat);
-        AddWorldLabel(p3, "3º LUGAR\nBRONCE", 1.4f, Color.white);
-
-        // Don Braulio y Doña Tomasa aguardando en la cumbre para la ceremonia de premiación
-        var braulioRoot = new GameObject("Don_Braulio_Cumbre").transform;
-        braulioRoot.SetParent(summitArch, false);
-        braulioRoot.localPosition = new Vector3(-halfW - 2.5f, 0f, 2.0f);
-        braulioRoot.localRotation = Quaternion.Euler(0f, 45f, 0f);
-        AndeanCharacterSystem.SpawnAndeanNpc(braulioRoot, AndeanCharacterSystem.CharacterRole.DonBraulio, 3.6f);
-        AddWorldLabel(braulioRoot, "DON BRAULIO\n★ MAESTRO PREMIADOR DEL CALVARIO ★", 3.8f, new Color(1f, 0.94f, 0.55f));
-
-        var tomasaRoot = new GameObject("Dona_Tomasa_Cumbre").transform;
-        tomasaRoot.SetParent(summitArch, false);
-        tomasaRoot.localPosition = new Vector3(halfW + 2.5f, 0f, 2.0f);
-        tomasaRoot.localRotation = Quaternion.Euler(0f, -45f, 0f);
-        AndeanCharacterSystem.SpawnAndeanNpc(tomasaRoot, AndeanCharacterSystem.CharacterRole.DonaTomasa, 3.55f);
-        AddWorldLabel(tomasaRoot, "DOÑA TOMASA\n★ MADRINA DE LA GRAN CARRERA ★", 3.8f, new Color(1f, 0.85f, 0.65f));
+        var tomasaGo = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonaTomasa", summitArch, "Dona_Tomasa_Cumbre",
+            new Vector3(halfW + 2.5f, 0f, 2.0f), Quaternion.Euler(0f, -45f, 0f),
+            2.55f, AndeanCharacterSystem.CharacterAnimState.Cheer);
+        if (tomasaGo != null)
+            AddWorldLabel(tomasaGo.transform, "DOÑA TOMASA\n★ MADRINA DE LA GRAN CARRERA ★", 2.95f, new Color(1f, 0.85f, 0.65f));
     }
 
     void SetupMountainCyclists()
     {
-        GameObject flyingPrefab = null;
-#if UNITY_EDITOR
-        flyingPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(FlyingCharacterFbxPath);
-        foreach (var asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(FlyingCharacterFbxPath))
-        {
-            if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
-            {
-                sharedFlyingClip = clip;
-                break;
-            }
-        }
-#endif
         cyclists.Clear();
 
         var b1 = BuildBikeTransform("Bicicleta_Heleuterio_Nivel3", new Color(0.12f, 0.52f, 0.96f), new Color(1.0f, 0.72f, 0.12f));
-        var c1 = CreateMountainCyclist(0, "HELEUTERIO (J1 · WASD)", "Heleuterio", b1, flyingPrefab, new Color(0.12f, 0.52f, 0.96f));
+        var c1 = CreateMountainCyclist(0, "HELEUTERIO (J1 · WASD)", "Heleuterio", b1, new Color(0.12f, 0.52f, 0.96f));
         cyclists.Add(c1);
 
         var b2 = BuildBikeTransform("Bicicleta_Silverio_Nivel3", new Color(0.95f, 0.26f, 0.22f), new Color(0.12f, 0.88f, 0.76f));
-        var c2 = CreateMountainCyclist(1, "SILVERIO (J2 · FLECHAS)", "Silverio", b2, flyingPrefab, new Color(0.95f, 0.26f, 0.22f));
+        var c2 = CreateMountainCyclist(1, "SILVERIO (J2 · FLECHAS)", "Silverio", b2, new Color(0.95f, 0.26f, 0.22f));
         cyclists.Add(c2);
 
         ConfigureSplitScreenCameras();
@@ -931,24 +797,25 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
     Transform BuildBikeTransform(string name, Color shirt, Color frameColor)
     {
-        var bikeGo = MountainBikeBuilder.BuildDetailedMtb(worldRoot, name, frameColor, 1.52f);
+        var bikeGo = MountainBikeBuilder.BuildDetailedMtb(worldRoot, name, shirt, frameColor, 1.52f);
         return bikeGo.transform;
     }
 
-    MountainCyclist CreateMountainCyclist(int idx, string label, string compName, Transform bikeT, GameObject flyingPrefab, Color accent)
+    MountainCyclist CreateMountainCyclist(int idx, string label, string compName, Transform bikeT, Color accent)
     {
         Vector3 startPos = ExpeditionWaypoints[0] + new Vector3(idx == 0 ? -3.0f : 3.0f, 0f, 0f);
         startPos.y = GetWorldElevationAt(startPos.x, startPos.z);
         Vector3 toFirst = ExpeditionWaypoints[1] - startPos;
         float startYaw = Mathf.Atan2(toFirst.x, toFirst.z) * Mathf.Rad2Deg;
 
-        // Flecha guía 3D sobre la bicicleta que apunta al siguiente punto de control / Cumbre del Calvario
+        // Flecha guía 3D sobre la bicicleta
         var arrowRoot = new GameObject("Flecha_Guia_3D").transform;
         arrowRoot.SetParent(bikeT, false);
         arrowRoot.localPosition = new Vector3(0f, 2.25f, 0f);
         Part(arrowRoot, PrimitiveType.Cube, "Astil Flecha", new Vector3(0f, 0f, 0f), new Vector3(0.16f, 0.10f, 0.70f), new Color(1f, 0.88f, 0.16f));
         Part(arrowRoot, PrimitiveType.Cube, "Punta Flecha Izq", new Vector3(-0.16f, 0f, 0.28f), new Vector3(0.35f, 0.10f, 0.14f), new Color(0.20f, 0.98f, 0.55f), new Vector3(0f, 38f, 0f));
         Part(arrowRoot, PrimitiveType.Cube, "Punta Flecha Der", new Vector3(0.16f, 0f, 0.28f), new Vector3(0.35f, 0.10f, 0.14f), new Color(0.20f, 0.98f, 0.55f), new Vector3(0f, -38f, 0f));
+        if (!Application.isPlaying) arrowRoot.gameObject.SetActive(false);
 
         var mc = new MountainCyclist
         {
@@ -958,6 +825,8 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             bike = bikeT,
             rearWheel = bikeT.Find("Rueda trasera"),
             frontWheel = bikeT.Find("Rueda delantera"),
+            pedals = bikeT.Find("Pedales animados"),
+            handlebar = bikeT.Find("Manubrio"),
             compassArrow = arrowRoot,
             worldPos = startPos,
             headingYaw = startYaw,
@@ -966,13 +835,13 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             elevationY = startPos.y,
             speed = 24f,
             stamina = 100f,
-            score = PersistentGameManager.Instance.GetPlayer(idx).levelScores[0]
+            score = Application.isPlaying ? PersistentGameManager.Instance.GetPlayer(idx).levelScores[0] : 0
         };
 
         // Sistema de partículas de polvo de tierra en la rueda trasera
         var dustGo = new GameObject("Polvo_Rueda_Trasera_" + compName);
         dustGo.transform.SetParent(bikeT, false);
-        dustGo.transform.localPosition = new Vector3(0f, 0.12f, -0.92f);
+        dustGo.transform.localPosition = new Vector3(0f, 0.12f, -0.65f);
         var ps = dustGo.AddComponent<ParticleSystem>();
         var main = ps.main;
         main.startLifetime = 0.5f;
@@ -986,61 +855,39 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
         shape.radius = 0.16f;
+        var dustRenderer = dustGo.GetComponent<ParticleSystemRenderer>();
+        if (dustRenderer != null)
+        {
+            var dustShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? RealisticEnvironmentGenerator.LitShader;
+            var dustMat = new Material(dustShader);
+            var dustCol = new Color(0.76f, 0.66f, 0.52f, 0.45f);
+            dustMat.color = dustCol;
+            if (dustMat.HasProperty("_BaseColor"))
+                dustMat.SetColor("_BaseColor", dustCol);
+            dustRenderer.sharedMaterial = dustMat;
+        }
         mc.dustParticles = ps;
 
-        if (flyingPrefab != null)
+        var riderGo = AndeanCharacterSystem.SpawnPlayerPrefab(bikeT, idx, 1.78f * 1.52f, AndeanCharacterSystem.CharacterAnimState.Cycle);
+        if (riderGo != null)
         {
-            var p = bikeT.Find("Ciclista provisional");
-            if (p != null) p.gameObject.SetActive(false);
-
-            var inst = Instantiate(flyingPrefab, bikeT);
-            inst.name = "Personaje Flying";
-            mc.characterRoot = inst.transform;
-            mc.characterRoot.localPosition = new Vector3(0f, 0.48f, -0.08f);
+            riderGo.name = "Ciclista_" + compName;
+            mc.characterRoot = riderGo.transform;
+            mc.characterRoot.localPosition = new Vector3(0f, 0.25f, -0.26f);
             mc.characterRoot.localRotation = Quaternion.identity;
-
-            foreach (var col in mc.characterRoot.GetComponentsInChildren<Collider>()) Destroy(col);
-
-            Bounds bounds = default;
-            bool hasBounds = false;
-            foreach (var r in mc.characterRoot.GetComponentsInChildren<Renderer>())
+            foreach (var t in mc.characterRoot.GetComponentsInChildren<Transform>(true))
             {
-                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-                else bounds.Encapsulate(r.bounds);
-            }
-            if (hasBounds && bounds.size.y > 0.05f)
-            {
-                mc.characterRoot.localScale = Vector3.one * Mathf.Clamp(2.25f / bounds.size.y, 0.2f, 6f);
-            }
-
-            AndeanCharacterSystem.ApplyStylizedMaterials(mc.characterRoot, idx == 0 ? AndeanCharacterSystem.CharacterRole.Heleuterio : AndeanCharacterSystem.CharacterRole.Silverio, accent);
-
-            foreach (var t in mc.characterRoot.GetComponentsInChildren<Transform>())
-            {
-                if (mc.characterHips == null && t.name.ToLowerInvariant().Contains("hips"))
+                if (t.name.ToLowerInvariant().Contains("hips"))
                 {
                     mc.characterHips = t;
                     break;
                 }
             }
-
-            if (sharedFlyingClip != null)
-            {
-                var animator = mc.characterRoot.GetComponent<Animator>();
-                if (animator == null) animator = mc.characterRoot.gameObject.AddComponent<Animator>();
-                animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-                mc.graph = PlayableGraph.Create("Calvario_Player_" + (idx + 1));
-                mc.graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-                var output = AnimationPlayableOutput.Create(mc.graph, "Animation", animator);
-                mc.clipPlayable = AnimationClipPlayable.Create(mc.graph, sharedFlyingClip);
-                output.SetSourcePlayable(mc.clipPlayable);
-                mc.graph.Play();
-            }
         }
 
-        mc.bike.position = new Vector3(mc.worldPos.x, mc.elevationY + 0.48f, mc.worldPos.z);
+        mc.bike.position = new Vector3(mc.worldPos.x, mc.elevationY, mc.worldPos.z);
         mc.bike.rotation = Quaternion.Euler(0f, mc.headingYaw, 0f);
         return mc;
     }
@@ -1071,10 +918,12 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         {
             cam1.rect = new Rect(0f, 0f, 0.5f, 1f);
             cam1.fieldOfView = 62f;
+            cam1.farClipPlane = 1400f;
 
             cam2.gameObject.SetActive(true);
             cam2.rect = new Rect(0.5f, 0f, 0.5f, 1f);
             cam2.fieldOfView = 62f;
+            cam2.farClipPlane = 1400f;
             cam2.clearFlags = cam1.clearFlags;
             cam2.backgroundColor = cam1.backgroundColor;
         }
@@ -1082,6 +931,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         {
             cam1.rect = new Rect(0f, 0f, 1f, 1f);
             cam1.fieldOfView = 62f;
+            cam1.farClipPlane = 1400f;
             cam2.gameObject.SetActive(false);
         }
     }
@@ -1095,7 +945,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         part.transform.localScale = scale;
         part.transform.localEulerAngles = rotation;
         part.GetComponent<Renderer>().sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = color };
-        Destroy(part.GetComponent<Collider>());
+        SafeDestroy(part.GetComponent<Collider>());
         return part.transform;
     }
 
@@ -1108,7 +958,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         part.transform.localScale = scale;
         part.transform.localEulerAngles = rotation;
         if (mat != null) part.GetComponent<Renderer>().sharedMaterial = mat;
-        Destroy(part.GetComponent<Collider>());
+        SafeDestroy(part.GetComponent<Collider>());
         return part.transform;
     }
 
@@ -1310,7 +1160,7 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
         float aheadY = GetWorldElevationAt(c.worldPos.x + moveDir.x * 2.2f, c.worldPos.z + moveDir.z * 2.2f);
         float pitchDeg = -Mathf.Atan2(aheadY - c.elevationY, 2.2f) * Mathf.Rad2Deg;
 
-        c.bike.position = new Vector3(c.worldPos.x, c.elevationY + 0.48f, c.worldPos.z);
+        c.bike.position = new Vector3(c.worldPos.x, c.elevationY, c.worldPos.z);
         c.bike.rotation = Quaternion.Euler(pitchDeg, c.headingYaw, -steer * (14.5f * handlingMult) * Mathf.Clamp01(c.speed / 18f));
 
         if (c.compassArrow != null)
@@ -1318,9 +1168,12 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             c.compassArrow.rotation = Quaternion.Euler(0f, desiredYaw, 0f);
         }
 
+        if (c.handlebar != null) c.handlebar.localRotation = Quaternion.Euler(0f, steer * 18f, 0f);
         float spin = c.speed * 26f * dt;
-        if (c.rearWheel != null) c.rearWheel.Rotate(Vector3.up, spin, Space.Self);
-        if (c.frontWheel != null) c.frontWheel.Rotate(Vector3.up, spin, Space.Self);
+        if (c.rearWheel != null) c.rearWheel.Rotate(Vector3.right, spin, Space.Self);
+        if (c.frontWheel != null) c.frontWheel.Rotate(Vector3.right, spin, Space.Self);
+        c.pedalPhase += c.speed * 20f * dt;
+        if (c.pedals != null) c.pedals.localRotation = Quaternion.Euler(c.pedalPhase, 0f, 0f);
 
         if (c.dustParticles != null)
         {
@@ -1328,11 +1181,9 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             em.rateOverTime = Mathf.Clamp(c.speed * 1.5f, 0f, 30f);
         }
 
-        if (c.clipPlayable.IsValid() && sharedFlyingClip != null && sharedFlyingClip.length > 0.05f)
+        if (c.characterRoot != null)
         {
-            double t = c.clipPlayable.GetTime();
-            if (t >= sharedFlyingClip.length) c.clipPlayable.SetTime(t % sharedFlyingClip.length);
-            c.clipPlayable.SetSpeed(Mathf.Lerp(0.55f, 1.45f, c.speed / 65f));
+            AndeanCharacterSystem.SetAnimationState(c.characterRoot, AndeanCharacterSystem.CharacterAnimState.Cycle, Mathf.Lerp(0.45f, 1.6f, c.speed / 55f));
         }
 
         if (c.cam != null && c.cam.gameObject.activeInHierarchy)
@@ -1429,8 +1280,17 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
 
         if (ai.bike != null)
         {
-            ai.bike.position = new Vector3(ai.worldPos.x, ai.elevationY + 0.48f, ai.worldPos.z);
+            ai.bike.position = new Vector3(ai.worldPos.x, ai.elevationY, ai.worldPos.z);
             ai.bike.rotation = Quaternion.Euler(-4f, ai.headingYaw, 0f);
+            float spinAi = ai.speed * 26f * dt;
+            if (ai.rearWheel != null) ai.rearWheel.Rotate(Vector3.right, spinAi, Space.Self);
+            if (ai.frontWheel != null) ai.frontWheel.Rotate(Vector3.right, spinAi, Space.Self);
+            ai.pedalPhase += ai.speed * 20f * dt;
+            if (ai.pedals != null) ai.pedals.localRotation = Quaternion.Euler(ai.pedalPhase, 0f, 0f);
+        }
+        if (ai.characterRoot != null)
+        {
+            AndeanCharacterSystem.SetAnimationState(ai.characterRoot, AndeanCharacterSystem.CharacterAnimState.Cycle, 1f);
         }
 
         if (ai.dustParticles != null)
@@ -1748,11 +1608,24 @@ public sealed class ThirdCalvarioLevel : MonoBehaviour
             var c = cyclists[i];
             if (c.characterRoot != null && c.characterHips != null && c.bike != null)
             {
-                Vector3 seatPos = c.bike.TransformPoint(new Vector3(0f, 1.05f, -0.08f));
+                Vector3 seatPos = c.bike.TransformPoint(new Vector3(0f, 0.96f, -0.26f));
                 c.characterRoot.position += seatPos - c.characterHips.position;
             }
         }
     }
+
+#if UNITY_EDITOR
+    public void EditorPreviewBuild()
+    {
+        HideLegacySceneObjectsInMapaJugable();
+        RealisticEnvironmentGenerator.ApplyRealisticSkyAndPostProcessing(new Color(1f, 0.86f, 0.68f), 26f, -28f, 1.35f);
+        BuildCalvarioMountainWorld();
+        SetupMountainCyclists();
+    }
+
+    public int EditorCyclistCount => cyclists.Count;
+    public (Transform bike, Transform rider) EditorGetCyclist(int idx) => (cyclists[idx].bike, cyclists[idx].characterRoot);
+#endif
 
     void PopulateRadarBlips()
     {

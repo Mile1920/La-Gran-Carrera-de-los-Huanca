@@ -10,8 +10,6 @@ static class PrimerNivelEditor
     const string ScenePath = "Assets/Scenes/Mapa_Jugable.unity";
     const string RootName = "NIVEL 1 - RUTA DEL ALTIPLANO";
     const string MaterialFolder = "Assets/Materials/Nivel1";
-    const string FlyingCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
-    const string SilverioFbxPath = "Assets/Personajes/Catwalk Walk Forward 03.fbx";
     const string UpgradePrefKey = "Nivel1_RealisticAndean_V2";
 
     static PrimerNivelEditor()
@@ -72,44 +70,16 @@ static class PrimerNivelEditor
             Cube(root.transform, "Borde de carretera", new Vector3(side * 6.3f, 0.12f, z), new Vector3(0.35f, 0.24f, 14), rockMat, false);
         }
 
-        var bike = new GameObject("Bicicleta del jugador").transform;
-        bike.SetParent(root.transform, false);
-        bike.position = new Vector3(0, 0.48f, 0);
-        Primitive(bike, PrimitiveType.Cylinder, "Rueda trasera", new Vector3(0, 0, -0.95f), new Vector3(0.12f, 0.48f, 0.48f), rockMat, new Vector3(90, 0, 90));
-        Primitive(bike, PrimitiveType.Cylinder, "Rueda delantera", new Vector3(0, 0, 0.95f), new Vector3(0.12f, 0.48f, 0.48f), rockMat, new Vector3(90, 0, 90));
-        Primitive(bike, PrimitiveType.Cube, "Cuadro de bicicleta", new Vector3(0, 0.48f, 0), new Vector3(0.1f, 0.1f, 1.6f), redMat);
-        Primitive(bike, PrimitiveType.Cube, "Manubrio", new Vector3(0, 0.92f, 0.78f), new Vector3(0.72f, 0.07f, 0.08f), rockMat);
-
-        var flyingPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(FlyingCharacterFbxPath);
-        if (flyingPrefab != null)
-        {
-            var flyingChar = (GameObject)PrefabUtility.InstantiatePrefab(flyingPrefab, bike);
-            flyingChar.name = "Personaje Flying";
-            flyingChar.transform.localPosition = new Vector3(0f, 0.48f, -0.08f);
-            flyingChar.transform.localRotation = Quaternion.identity;
-            flyingChar.transform.localScale = Vector3.one;
-        }
-        else
-        {
-            Primitive(bike, PrimitiveType.Capsule, "Ciclista - personaje provisional", new Vector3(0, 1.18f, 0), new Vector3(0.45f, 0.64f, 0.42f), riderMat, new Vector3(15, 0, 0));
-        }
+        var bike = MountainBikeBuilder.BuildDetailedMtb(root.transform, "Bicicleta del jugador", new Color(0.14f, 0.48f, 0.94f), new Color(0.98f, 0.78f, 0.16f), false);
+        bike.position = Vector3.zero;
+        var rider = AndeanCharacterSystem.SpawnPlayerPrefab(bike, 0, 1.78f, AndeanCharacterSystem.CharacterAnimState.Cycle);
+        if (rider != null) rider.name = "Personaje_Heleuterio";
 
         var silverio = new GameObject("Silverio - rival").transform;
         silverio.SetParent(root.transform, false);
         silverio.position = new Vector3(0f, 0, 36f);
-        var silverioPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SilverioFbxPath);
-        if (silverioPrefab != null)
-        {
-            var silverioModel = (GameObject)PrefabUtility.InstantiatePrefab(silverioPrefab, silverio);
-            silverioModel.name = "Modelo Silverio";
-            silverioModel.transform.localPosition = Vector3.zero;
-            silverioModel.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-        }
-        else
-        {
-            Primitive(silverio, PrimitiveType.Capsule, "Poncho de Silverio", new Vector3(0, 0.95f, 0), new Vector3(0.9f, 1.05f, 0.55f), redMat);
-            Primitive(silverio, PrimitiveType.Sphere, "Rostro de Silverio", new Vector3(0, 2.2f, 0), Vector3.one * 0.52f, skinMat);
-        }
+        var silverioModel = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Silverio", silverio, "Modelo Silverio", Vector3.zero, Quaternion.Euler(0f, 180f, 0f), 2.35f, AndeanCharacterSystem.CharacterAnimState.Idle);
 
         Cube(root.transform, "Meta - fin del nivel", new Vector3(0, 0.08f, 580), new Vector3(12, 0.16f, 1.2f), stripeMat, false);
         var controller = new GameObject("Control del nivel 1");

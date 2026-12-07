@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Animations;
 using UnityEngine.InputSystem;
-using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
 
 /// <summary>
@@ -13,8 +11,6 @@ using UnityEngine.SceneManagement;
 /// </summary>
 public sealed class FirstBikeLevel : MonoBehaviour
 {
-    const string FlyingCharacterFbxPath = "Assets/Personajes/Flying Bicycle Kick.fbx";
-    const string SilverioFbxPath = "Assets/Personajes/Catwalk Walk Forward 03.fbx";
     const float RoadWidth = 14.5f;
     const int StartingLives = 3, MaximumLives = 5;
 
@@ -105,11 +101,10 @@ public sealed class FirstBikeLevel : MonoBehaviour
         public string label;
         public string competitorName;
         public Transform bike;
-        public Transform rearWheel, frontWheel;
+        public Transform rearWheel, frontWheel, pedals, handlebar;
+        public float pedalPhase;
         public Transform characterRoot, characterHips;
         public Transform shieldVisual;
-        public PlayableGraph graph;
-        public AnimationClipPlayable clipPlayable;
         public Camera cam;
 
         public float lane;
@@ -246,7 +241,6 @@ public sealed class FirstBikeLevel : MonoBehaviour
     readonly List<MinimapBlip> radarBlipsBuffer = new List<MinimapBlip>();
 
     readonly List<CyclistState> players = new List<CyclistState>();
-    AnimationClip sharedFlyingClip;
 
     Transform silverio;
     Transform finishLine;
@@ -312,11 +306,6 @@ public sealed class FirstBikeLevel : MonoBehaviour
 
     void OnDestroy()
     {
-        foreach (var p in players)
-        {
-            if (p.graph.IsValid())
-                p.graph.Destroy();
-        }
     }
 
     /// <summary>
@@ -380,22 +369,10 @@ public sealed class FirstBikeLevel : MonoBehaviour
 
     void SetupPlayers(Transform player1Bike)
     {
-        GameObject flyingPrefab = null;
-#if UNITY_EDITOR
-        flyingPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(FlyingCharacterFbxPath);
-        foreach (var asset in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(FlyingCharacterFbxPath))
-        {
-            if (asset is AnimationClip clip && !clip.name.StartsWith("__preview__"))
-            {
-                sharedFlyingClip = clip;
-                break;
-            }
-        }
-#endif
         players.Clear();
 
         // Jugador 1: Heleuterio (Azul / Dorado)
-        var p1 = CreateCyclistState(0, "HELEUTERIO (J1 · WASD)", "Heleuterio", player1Bike, flyingPrefab,
+        var p1 = CreateCyclistState(0, "HELEUTERIO (J1 · WASD)", "Heleuterio", player1Bike,
             new Color(0.10f, 0.52f, 0.98f), new Color(1.0f, 0.72f, 0.12f));
         players.Add(p1);
 
@@ -409,14 +386,14 @@ public sealed class FirstBikeLevel : MonoBehaviour
                 new Color(0.96f, 0.22f, 0.28f),
                 new Color(0.12f, 0.88f, 0.76f));
         }
-        var p2 = CreateCyclistState(1, "SILVERIO (J2 · FLECHAS)", "Silverio", bike2Obj, flyingPrefab,
+        var p2 = CreateCyclistState(1, "SILVERIO (J2 · FLECHAS)", "Silverio", bike2Obj,
             new Color(0.95f, 0.26f, 0.22f), new Color(0.12f, 0.88f, 0.76f));
         players.Add(p2);
 
         ConfigurePlayerModeCameras();
     }
 
-    CyclistState CreateCyclistState(int index, string label, string compName, Transform bikeTransform, GameObject flyingPrefab, Color clothAccent, Color frameColor)
+    CyclistState CreateCyclistState(int index, string label, string compName, Transform bikeTransform, Color clothAccent, Color frameColor)
     {
         var state = new CyclistState
         {
@@ -425,21 +402,12 @@ public sealed class FirstBikeLevel : MonoBehaviour
             competitorName = compName,
             bike = bikeTransform,
             rearWheel = bikeTransform.Find("Rueda trasera"),
-            frontWheel = bikeTransform.Find("Rueda delantera")
+            frontWheel = bikeTransform.Find("Rueda delantera"),
+            pedals = bikeTransform.Find("Pedales animados"),
+            handlebar = bikeTransform.Find("Manubrio")
         };
 
         bikeTransform.localScale = Vector3.one * 1.52f;
-
-        if (state.rearWheel != null)
-        {
-            state.rearWheel.localEulerAngles = new Vector3(0f, 0f, 90f);
-            state.rearWheel.localScale = new Vector3(0.92f, 0.07f, 0.92f);
-        }
-        if (state.frontWheel != null)
-        {
-            state.frontWheel.localEulerAngles = new Vector3(0f, 0f, 90f);
-            state.frontWheel.localScale = new Vector3(0.92f, 0.07f, 0.92f);
-        }
 
         var existingShield = bikeTransform.Find("Escudo Dorado");
         if (existingShield != null)
@@ -463,69 +431,26 @@ public sealed class FirstBikeLevel : MonoBehaviour
         }
         state.shieldVisual.gameObject.SetActive(false);
 
-        var frame = bikeTransform.Find("Cuadro");
-        if (frame != null && frame.TryGetComponent<Renderer>(out var frameRen))
-            frameRen.sharedMaterial = new Material(RealisticEnvironmentGenerator.LitShader) { color = frameColor };
-
-        var existingChar = bikeTransform.Find("Personaje Flying");
-        if (existingChar != null) state.characterRoot = existingChar;
-        else if (flyingPrefab != null)
+        foreach (Transform child in bikeTransform)
         {
-            var inst = Instantiate(flyingPrefab, bikeTransform);
-            inst.name = "Personaje Flying";
-            state.characterRoot = inst.transform;
-            state.characterRoot.localPosition = new Vector3(0f, 0.48f, -0.08f);
-            state.characterRoot.localRotation = Quaternion.identity;
-            state.characterRoot.localScale = Vector3.one;
+            if (child.name.Contains("Ciclista") || child.name.Contains("Casco") || child.name.Contains("Flying"))
+                child.gameObject.SetActive(false);
         }
 
-        if (state.characterRoot != null)
+        var riderGo = AndeanCharacterSystem.SpawnPlayerPrefab(bikeTransform, index, 1.78f * 1.52f, AndeanCharacterSystem.CharacterAnimState.Cycle);
+        if (riderGo != null)
         {
-            foreach (Transform child in bikeTransform)
+            riderGo.name = "Personaje_" + compName;
+            state.characterRoot = riderGo.transform;
+            state.characterRoot.localPosition = new Vector3(0f, 0.25f, -0.22f);
+            state.characterRoot.localRotation = Quaternion.identity;
+            foreach (var t in state.characterRoot.GetComponentsInChildren<Transform>(true))
             {
-                if (child.name.Contains("Ciclista") || child.name.Contains("Casco"))
-                    child.gameObject.SetActive(false);
-            }
-            foreach (var col in state.characterRoot.GetComponentsInChildren<Collider>())
-                Destroy(col);
-
-            Bounds bounds = default;
-            bool hasBounds = false;
-            foreach (var r in state.characterRoot.GetComponentsInChildren<Renderer>())
-            {
-                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-                else bounds.Encapsulate(r.bounds);
-            }
-            if (hasBounds && bounds.size.y > 0.05f)
-            {
-                float factor = Mathf.Clamp(2.25f / bounds.size.y, 0.2f, 6f);
-                state.characterRoot.localScale = Vector3.one * factor;
-            }
-
-            AndeanCharacterSystem.ApplyStylizedMaterials(state.characterRoot, index == 0 ? AndeanCharacterSystem.CharacterRole.Heleuterio : AndeanCharacterSystem.CharacterRole.Silverio, clothAccent);
-
-            foreach (var t in state.characterRoot.GetComponentsInChildren<Transform>())
-            {
-                if (state.characterHips == null && t.name.ToLowerInvariant().Contains("hips"))
+                if (t.name.ToLowerInvariant().Contains("hips"))
                 {
                     state.characterHips = t;
                     break;
                 }
-            }
-
-            if (sharedFlyingClip != null)
-            {
-                var animator = state.characterRoot.GetComponent<Animator>();
-                if (animator == null) animator = state.characterRoot.gameObject.AddComponent<Animator>();
-                animator.applyRootMotion = false;
-                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-                state.graph = PlayableGraph.Create("Level1_Player_" + (index + 1));
-                state.graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);
-                var output = AnimationPlayableOutput.Create(state.graph, "Animation", animator);
-                state.clipPlayable = AnimationClipPlayable.Create(state.graph, sharedFlyingClip);
-                output.SetSourcePlayable(state.clipPlayable);
-                state.graph.Play();
             }
         }
 
@@ -912,52 +837,22 @@ public sealed class FirstBikeLevel : MonoBehaviour
 
     void SpawnLandmarkSpectators(Transform landmarkRoot, Color accentColor)
     {
-        GameObject npcPrefab = null;
-#if UNITY_EDITOR
-        npcPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(SilverioFbxPath);
-#endif
         float[] sides = { -RoadWidth * 0.5f - 2.3f, RoadWidth * 0.5f + 1.5f };
         for (int s = 0; s < sides.Length; s++)
         {
-            var spec = new GameObject("Personaje Extra Punto Control " + s).transform;
-            spec.SetParent(landmarkRoot, false);
-            spec.localPosition = new Vector3(sides[s], 0f, -1.2f);
-            spec.localRotation = Quaternion.Euler(0f, s == 0 ? 115f : -115f, 0f);
-            spec.localScale = Vector3.one;
-
-            if (npcPrefab != null)
-            {
-                var model = Instantiate(npcPrefab, spec);
-                model.name = "Modelo Aldeano Extra";
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.identity;
-                RealisticEnvironmentGenerator.NormalizeCharacterHeight(model.transform, 3.65f);
-                RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(model.transform, accentColor);
-            }
-            else
-            {
-                spec.localScale = Vector3.one * 2.15f;
-                Part(spec, PrimitiveType.Capsule, "Poncho", new Vector3(0, 0.95f, 0), new Vector3(0.85f, 1.05f, 0.55f), accentColor);
-                Part(spec, PrimitiveType.Sphere, "Rostro", new Vector3(0, 2.15f, 0), Vector3.one * 0.50f, new Color(0.76f, 0.50f, 0.30f));
-            }
+            AndeanCharacterSystem.SpawnCharacterPrefab(
+                s == 0 ? "Villager" : "DonaTomasa",
+                landmarkRoot,
+                "Espectador Control " + s,
+                new Vector3(sides[s], 0f, -1.2f),
+                Quaternion.Euler(0f, s == 0 ? 115f : -115f, 0f),
+                2.55f,
+                AndeanCharacterSystem.CharacterAnimState.Cheer);
         }
     }
 
     void SpawnRoadsideVillagers()
     {
-        GameObject npcPrefab = null;
-#if UNITY_EDITOR
-        npcPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(SilverioFbxPath);
-#endif
-        Color[] ponchoColors =
-        {
-            new Color(0.92f, 0.24f, 0.18f),
-            new Color(0.18f, 0.62f, 0.88f),
-            new Color(0.95f, 0.68f, 0.14f),
-            new Color(0.72f, 0.22f, 0.78f),
-            new Color(0.22f, 0.78f, 0.42f)
-        };
-
         int idx = 0;
         for (float z = 55f; z < currentStage.finishDistance - 35f; z += 75f)
         {
@@ -970,22 +865,14 @@ public sealed class FirstBikeLevel : MonoBehaviour
             npc.position = RoadWorldPoint(z, x, 0f);
             npc.rotation = RoadRotation(z) * Quaternion.Euler(0f, side < 0f ? 105f : -105f, 0f);
 
-            Color accent = ponchoColors[idx % ponchoColors.Length];
-            if (npcPrefab != null)
-            {
-                var model = Instantiate(npcPrefab, npc);
-                model.name = "Modelo Aldeano Ruta";
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.identity;
-                RealisticEnvironmentGenerator.NormalizeCharacterHeight(model.transform, 3.60f);
-                RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(model.transform, accent);
-            }
-            else
-            {
-                npc.localScale = Vector3.one * 2.1f;
-                Part(npc, PrimitiveType.Capsule, "Poncho", new Vector3(0, 0.95f, 0), new Vector3(0.85f, 1.05f, 0.55f), accent);
-                Part(npc, PrimitiveType.Sphere, "Rostro", new Vector3(0, 2.15f, 0), Vector3.one * 0.50f, new Color(0.76f, 0.50f, 0.30f));
-            }
+            AndeanCharacterSystem.SpawnCharacterPrefab(
+                "Villager",
+                npc,
+                "Modelo Aldeano Ruta",
+                Vector3.zero,
+                Quaternion.identity,
+                2.55f,
+                AndeanCharacterSystem.CharacterAnimState.Cheer);
             idx++;
         }
     }
@@ -1444,31 +1331,10 @@ public sealed class FirstBikeLevel : MonoBehaviour
     {
         if (silverio == null) return;
         silverio.localScale = Vector3.one;
-        GameObject silverioPrefab = null;
-#if UNITY_EDITOR
-        silverioPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(SilverioFbxPath);
-#endif
-        if (silverioPrefab != null)
-        {
-            var existingModel = silverio.Find("Modelo Silverio");
-            if (existingModel == null)
-            {
-                foreach (Transform child in silverio)
-                    child.gameObject.SetActive(false);
-
-                var model = Instantiate(silverioPrefab, silverio);
-                model.name = "Modelo Silverio";
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-                existingModel = model.transform;
-            }
-            RealisticEnvironmentGenerator.NormalizeCharacterHeight(existingModel, 3.85f);
-            RealisticEnvironmentGenerator.UpgradeCharacterMaterialsRealistic(existingModel, new Color(0.88f, 0.22f, 0.16f));
-        }
-        else
-        {
-            silverio.localScale = Vector3.one * 2.25f;
-        }
+        foreach (Transform child in silverio)
+            child.gameObject.SetActive(false);
+        AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Silverio", silverio, "Modelo Silverio", Vector3.zero, Quaternion.Euler(0f, 180f, 0f), 2.55f, AndeanCharacterSystem.CharacterAnimState.Idle);
     }
 
     void BuildRuntimeLevel(out Transform mainBike)
@@ -1482,7 +1348,7 @@ public sealed class FirstBikeLevel : MonoBehaviour
     Transform BuildCyclist(Transform parent, string objectName, Color shirt, Color frameColor)
     {
         var bikeGo = MountainBikeBuilder.BuildDetailedMtb(parent, objectName, frameColor, 1.0f);
-        bikeGo.transform.localPosition = new Vector3(0, 0.48f, 0);
+        bikeGo.transform.localPosition = Vector3.zero;
         return bikeGo.transform;
     }
 
@@ -1491,8 +1357,8 @@ public sealed class FirstBikeLevel : MonoBehaviour
         var root = new GameObject("Silverio - rival").transform;
         root.SetParent(parent, false);
         root.position = new Vector3(0f, 0f, 36f);
-        Part(root, PrimitiveType.Capsule, "Poncho de Silverio", new Vector3(0, 0.95f, 0), new Vector3(0.9f, 1.05f, 0.55f), new Color(0.85f, 0.16f, 0.12f));
-        Part(root, PrimitiveType.Sphere, "Rostro de Silverio", new Vector3(0, 2.2f, 0), Vector3.one * 0.52f, new Color(0.78f, 0.52f, 0.32f));
+        AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Silverio", root, "Modelo Silverio", Vector3.zero, Quaternion.Euler(0f, 180f, 0f), 2.55f, AndeanCharacterSystem.CharacterAnimState.Idle);
         return root;
     }
 
@@ -1718,7 +1584,7 @@ public sealed class FirstBikeLevel : MonoBehaviour
             }
         }
 
-        p.bike.position = RoadWorldPoint(p.distance, p.lane, 0.48f + p.jumpY);
+        p.bike.position = RoadWorldPoint(p.distance, p.lane, p.jumpY);
         float pitch = p.jumpY > 0.05f ? -Mathf.Clamp(p.jumpVelocity * 2.2f, -25f, 25f) : 0f;
         float iceYaw = p.iceSlideTimer > 0f ? Mathf.Sin(Time.time * 18f) * 12f : 0f;
         float curveBankRoll = -steer * 8.5f - Mathf.Clamp(roadCurvature * 4.2f, -10f, 10f);
@@ -1727,9 +1593,12 @@ public sealed class FirstBikeLevel : MonoBehaviour
             steer * 7.5f + iceYaw + (p.jumpY > 0.25f ? Mathf.Sin(p.trickFlipAngle * Mathf.Deg2Rad) * 18f : 0f),
             curveBankRoll);
 
+        if (p.handlebar != null) p.handlebar.localRotation = Quaternion.Euler(0f, steer * 16f, 0f);
         float spin = p.speed * 28f * dt;
-        if (p.rearWheel != null) p.rearWheel.Rotate(Vector3.up, spin, Space.Self);
-        if (p.frontWheel != null) p.frontWheel.Rotate(Vector3.up, spin, Space.Self);
+        if (p.rearWheel != null) p.rearWheel.Rotate(Vector3.right, spin, Space.Self);
+        if (p.frontWheel != null) p.frontWheel.Rotate(Vector3.right, spin, Space.Self);
+        p.pedalPhase += p.speed * 20f * dt;
+        if (p.pedals != null) p.pedals.localRotation = Quaternion.Euler(p.pedalPhase, 0f, 0f);
 
         if (p.playerIndex == 0 && AndeanAudioSystem.Instance != null)
         {
@@ -1741,12 +1610,9 @@ public sealed class FirstBikeLevel : MonoBehaviour
                 dt);
         }
 
-        if (p.clipPlayable.IsValid() && sharedFlyingClip != null && sharedFlyingClip.length > 0.05f)
+        if (p.characterRoot != null)
         {
-            double animTime = p.clipPlayable.GetTime();
-            if (animTime >= sharedFlyingClip.length)
-                p.clipPlayable.SetTime(animTime % sharedFlyingClip.length);
-            p.clipPlayable.SetSpeed(Mathf.Lerp(0.65f, 1.55f, p.speed / currentStage.maxSpeed));
+            AndeanCharacterSystem.SetAnimationState(p.characterRoot, AndeanCharacterSystem.CharacterAnimState.Cycle, Mathf.Lerp(0.65f, 1.55f, p.speed / currentStage.maxSpeed));
         }
 
         if (p.cam != null && p.cam.gameObject.activeInHierarchy)
@@ -2259,7 +2125,7 @@ public sealed class FirstBikeLevel : MonoBehaviour
             var p = players[i];
             if (p.characterRoot != null && p.characterHips != null && p.bike != null)
             {
-                Vector3 seatPos = p.bike.TransformPoint(new Vector3(0f, 1.05f, -0.08f));
+                Vector3 seatPos = p.bike.TransformPoint(new Vector3(0f, 1.16f, -0.22f));
                 p.characterRoot.position += seatPos - p.characterHips.position;
             }
         }

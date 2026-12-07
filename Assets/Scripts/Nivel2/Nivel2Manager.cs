@@ -13,7 +13,12 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class Nivel2Manager : MonoBehaviour
 {
-    const string VillagerFbxPath = "Assets/Personajes/Catwalk Walk Forward 03.fbx";
+    static void SafeDestroy(Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
 
     // Etapas variadas del Minijuego 5: Reparación de Bicicleta
     struct RepairStageSpec
@@ -167,6 +172,7 @@ public sealed class Nivel2Manager : MonoBehaviour
     readonly List<Transform> stationNpcs = new List<Transform>();
     readonly List<Rect> solidLevel2Rects = new List<Rect>();
     Transform questNpc, workshopRing;
+    Light workshopReadyLight;
 
     // Estado INDEPENDIENTE por cámara para cada jugador (0 = Cámara Izquierda J1 Heleuterio, 1 = Cámara Derecha J2 Silverio)
     // De modo que cuando un jugador recolecta algo o entra a una pregunta/estación, SOLO afecta a su propia cámara.
@@ -207,12 +213,12 @@ public sealed class Nivel2Manager : MonoBehaviour
         int[] baseValues = { 20, 25, 30, 20, 25, 35 };
         Vector3[] spreadItemPositions =
         {
-            new Vector3(-52f, 0.9f, -18f), // Sector Feria Comercial Sur-Oeste
-            new Vector3(56f, 0.9f, -24f),  // Sector Rural Sur-Este
-            new Vector3(-44f, 0.9f, 46f),  // Sector Residencial Nor-Oeste
-            new Vector3(48f, 0.9f, 44f),   // Sector Agrícola Nor-Este
-            new Vector3(0f, 0.9f, -64f),   // Avenida de Entrada Sur
-            new Vector3(-66f, 0.9f, 14f)   // Gran Feria Oeste
+            new Vector3(-52f, 0.38f, -18f), // Sector Feria Comercial Sur-Oeste
+            new Vector3(56f, 0.38f, -24f),  // Sector Rural Sur-Este
+            new Vector3(-44f, 0.38f, 46f),  // Sector Residencial Nor-Oeste
+            new Vector3(48f, 0.38f, 44f),   // Sector Agrícola Nor-Este
+            new Vector3(0f, 0.38f, -64f),   // Avenida de Entrada Sur
+            new Vector3(-66f, 0.38f, 14f)   // Gran Feria Oeste
         };
         for (int i = 0; i < items.Count; i++)
         {
@@ -267,7 +273,7 @@ public sealed class Nivel2Manager : MonoBehaviour
             levelCamera.rect = new Rect(0f, 0f, 0.5f, 1f);
             levelCamera.fieldOfView = 60f;
             levelCamera.nearClipPlane = 0.15f;
-            levelCamera.farClipPlane = 380f;
+            levelCamera.farClipPlane = 1400f;
             levelCamera.enabled = true;
         }
         if (secondCamera != null)
@@ -275,7 +281,7 @@ public sealed class Nivel2Manager : MonoBehaviour
             secondCamera.rect = new Rect(0.5f, 0f, 0.5f, 1f);
             secondCamera.fieldOfView = 60f;
             secondCamera.nearClipPlane = 0.15f;
-            secondCamera.farClipPlane = 380f;
+            secondCamera.farClipPlane = 1400f;
             secondCamera.enabled = true;
         }
     }
@@ -321,29 +327,14 @@ public sealed class Nivel2Manager : MonoBehaviour
         foreach (var r in FindObjectsByType<MeshRenderer>())
         {
             string n = r.gameObject.name;
-            if (n.Contains("Cerro lejano") || n.Contains("Cumbre") || n.Contains("Montaña") || n.Contains("Tallo de ichu") || n.Contains("Límite"))
+            if (n.Contains("Cerro lejano") || n.Contains("Cumbre") || n.Contains("Montaña") || n.Contains("Tallo de ichu")
+                || n.Contains("Límite") || n.Contains("Pampa") || n.Contains("Camino del pueblo")
+                || n.Contains("Plazoleta") || n.Contains("Círculo central"))
             {
                 r.gameObject.SetActive(false);
                 continue;
             }
-            if (n.Contains("Pampa"))
-            {
-                r.sharedMaterial = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(65f, 65f));
-                r.transform.localScale = new Vector3(460f, r.transform.localScale.y, 460f);
-            }
-            else if (n.Contains("Camino del pueblo"))
-            {
-                r.sharedMaterial = RealisticEnvironmentGenerator.GetAsphaltMaterial(new Vector2(6f, 60f));
-                Vector3 ls = r.transform.localScale;
-                r.transform.localScale = new Vector3(Mathf.Max(ls.x * 1.45f, 11f), ls.y, Mathf.Max(ls.z * 2.8f, 180f));
-            }
-            else if (n.Contains("Plazoleta") || n.Contains("Círculo central"))
-            {
-                r.sharedMaterial = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(18f, 16f));
-                Vector3 ls = r.transform.localScale;
-                r.transform.localScale = new Vector3(ls.x * 2.2f, ls.y, ls.z * 2.2f);
-            }
-            else if (n.Contains("Muros de adobe"))
+            if (n.Contains("Muros de adobe"))
                 r.sharedMaterial = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.82f, 0.66f, 0.48f), new Vector2(3f, 2f));
             else if (n.Contains("Techo inclinado") || n.Contains("Cumbrera"))
                 r.sharedMaterial = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
@@ -363,41 +354,10 @@ public sealed class Nivel2Manager : MonoBehaviour
     {
         var mapRoot = new GameObject("Mapa_Expandido_Pucarani_Nivel2").transform;
 
-        var asphaltMat = RealisticEnvironmentGenerator.GetAsphaltMaterial(new Vector2(4f, 40f));
-        var cobbleMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(12f, 12f));
-        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.84f, 0.66f, 0.46f), new Vector2(3f, 2f));
-        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
+        // Nota: La red vial, plaza empedrada y senderos rurales están pintados orgánicamente sobre el
+        // Terreno Unity (AndeanTerrainSystem.BuildVillageTerrain), sin cubos planos flotantes.
 
-        // 0. RED VIAL EXPANDIDA DE PUCARANI (Avenida Este-Oeste de 240m y Anillo Perimetral de 120m)
-        var eastWestAve = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        eastWestAve.name = "Avenida_Transversal_Este_Oeste";
-        eastWestAve.transform.SetParent(mapRoot, false);
-        eastWestAve.transform.position = new Vector3(0f, 0.015f, 0f);
-        eastWestAve.transform.localScale = new Vector3(240f, 0.04f, 11f);
-        eastWestAve.GetComponent<Renderer>().sharedMaterial = asphaltMat;
-        Destroy(eastWestAve.GetComponent<Collider>());
-
-        float[] ringOffsets = { -58f, 58f };
-        for (int i = 0; i < ringOffsets.Length; i++)
-        {
-            var northSouthSt = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            northSouthSt.name = "Calle_Secundaria_NS_" + i;
-            northSouthSt.transform.SetParent(mapRoot, false);
-            northSouthSt.transform.position = new Vector3(ringOffsets[i], 0.012f, 0f);
-            northSouthSt.transform.localScale = new Vector3(8.5f, 0.04f, 180f);
-            northSouthSt.GetComponent<Renderer>().sharedMaterial = cobbleMat;
-            Destroy(northSouthSt.GetComponent<Collider>());
-
-            var eastWestSt = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            eastWestSt.name = "Calle_Secundaria_EO_" + i;
-            eastWestSt.transform.SetParent(mapRoot, false);
-            eastWestSt.transform.position = new Vector3(0f, 0.012f, ringOffsets[i]);
-            eastWestSt.transform.localScale = new Vector3(180f, 0.04f, 8.5f);
-            eastWestSt.GetComponent<Renderer>().sharedMaterial = cobbleMat;
-            Destroy(eastWestSt.GetComponent<Collider>());
-        }
-
-        // Barrios de Casonas Coloniales de Pucarani a lo largo de las avenidas ampliadas
+        // Barrios de Casonas Coloniales estilizadas de Pucarani a lo largo de las avenidas ampliadas
         Vector3[] houseLocations =
         {
             new Vector3(-36f, 0f, -34f), new Vector3(-36f, 0f, 34f),
@@ -407,92 +367,100 @@ public sealed class Nivel2Manager : MonoBehaviour
             new Vector3(-34f, 0f, -82f), new Vector3(34f, 0f, -82f),
             new Vector3(-38f, 0f, 84f),  new Vector3(38f, 0f, 84f)
         };
+        string[] housePrefabs =
+        {
+            "Prefabs/Entorno/Prefab_Casa_Adobe_A",
+            "Prefabs/Entorno/Prefab_Casa_Adobe_B",
+            "Prefabs/Entorno/Prefab_Posada_Andina"
+        };
         for (int i = 0; i < houseLocations.Length; i++)
         {
-            var hRoot = new GameObject("Casona_Pucarani_Expandida_" + (i + 1)).transform;
-            hRoot.SetParent(mapRoot, false);
-            hRoot.position = houseLocations[i];
-            hRoot.rotation = Quaternion.Euler(0f, (i % 2 == 0) ? 0f : 90f, 0f);
-
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.transform.SetParent(hRoot, false);
-            body.transform.localPosition = new Vector3(0f, 2.3f, 0f);
-            body.transform.localScale = new Vector3(8.2f, 4.6f, 6.4f);
-            body.GetComponent<Renderer>().sharedMaterial = adobeMat;
-
-            var roof = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            roof.transform.SetParent(hRoot, false);
-            roof.transform.localPosition = new Vector3(0f, 4.85f, 0f);
-            roof.transform.localScale = new Vector3(8.8f, 0.65f, 7.0f);
-            roof.GetComponent<Renderer>().sharedMaterial = roofMat;
-            Destroy(roof.GetComponent<Collider>());
-
-            float sx = (i % 2 == 0) ? 8.4f : 6.6f;
-            float sz = (i % 2 == 0) ? 6.6f : 8.4f;
-            RegisterSolidRectL2(houseLocations[i].x, houseLocations[i].z, sx, sz);
+            float yaw = houseLocations[i].x < 0f ? -90f : 90f;
+            var hGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+                housePrefabs[i % housePrefabs.Length],
+                mapRoot,
+                "Casona_Pucarani_Expandida_" + (i + 1),
+                houseLocations[i],
+                Quaternion.Euler(0f, yaw, 0f),
+                Vector3.one * 1.05f);
+            if (hGo != null)
+            {
+                var bc = hGo.AddComponent<BoxCollider>();
+                bc.center = new Vector3(0f, 2.2f, 0f);
+                bc.size = new Vector3(8.8f, 4.4f, 7.0f);
+            }
+            RegisterSolidRectL2(houseLocations[i].x, houseLocations[i].z, 8.8f, 8.8f);
         }
 
-        // 1. GRAN ZONA COMERCIAL / FERIA DE PUCARANI (Sector Oeste fuera de la calzada: x = -76, z = -34..34)
+        // 1. GRAN ZONA COMERCIAL / FERIA DE PUCARANI (Sector Oeste fuera de la calzada)
         var marketRoot = new GameObject("Zona_Comercial_Feria_Pucarani").transform;
         marketRoot.SetParent(mapRoot, false);
         marketRoot.position = new Vector3(-76f, 0f, 24f);
 
-        Color[] awningColors =
-        {
-            new Color(0.92f, 0.24f, 0.18f),
-            new Color(0.18f, 0.65f, 0.92f),
-            new Color(0.95f, 0.72f, 0.14f),
-            new Color(0.24f, 0.78f, 0.38f),
-            new Color(0.75f, 0.28f, 0.85f),
-            new Color(0.95f, 0.48f, 0.16f)
-        };
         for (int i = 0; i < 6; i++)
         {
-            var stall = new GameObject("Puesto Comercial " + (i + 1)).transform;
-            stall.SetParent(marketRoot, false);
             float sideX = (i % 2 == 0) ? -6.5f : 6.5f;
             float rowZ = -18f + (i / 2) * 18f;
-            stall.localPosition = new Vector3(sideX, 0f, rowZ);
-            MakePart(stall, PrimitiveType.Cube, "Mostrador Feria", new Vector3(0f, 0.65f, 0f), new Vector3(3.4f, 1.3f, 5.2f), new Color(0.58f, 0.38f, 0.20f), true, keepCollider: true);
-            MakePart(stall, PrimitiveType.Cube, "Toldo Feria", new Vector3(0f, 2.7f, 0f), new Vector3(4.0f, 0.24f, 5.8f), awningColors[i], true);
-            RegisterSolidRectL2(-76f + sideX, 24f + rowZ, 3.8f, 5.6f);
+            float yaw = (i % 2 == 0) ? 90f : -90f;
+            var stall = AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Puesto_Mercado_Andino",
+                marketRoot,
+                "Puesto Comercial " + (i + 1),
+                new Vector3(sideX, 0f, rowZ),
+                Quaternion.Euler(0f, yaw, 0f),
+                Vector3.one * 1.15f);
+            if (stall != null)
+            {
+                var bc = stall.AddComponent<BoxCollider>();
+                bc.center = new Vector3(0f, 1.3f, 0f);
+                bc.size = new Vector3(4.8f, 2.6f, 3.0f);
+            }
+            RegisterSolidRectL2(-76f + sideX, 24f + rowZ, 4.2f, 5.2f);
         }
         worldBillboards.Add(AddWorldLabel(marketRoot, "GRAN FERIA COMERCIAL DE PUCARANI (OESTE)\n[INTERCAMBIO CON VENDEDORES]", 5.2f, new Color(1f, 0.88f, 0.35f)));
 
-        // 2. GRAN ZONA RURAL Y VALLE AGRÍCOLA (Sector Este fuera de la calzada: x = +76, z = -28)
+        // 2. GRAN ZONA RURAL Y VALLE AGRÍCOLA (Sector Este fuera de la calzada)
         var ruralRoot = new GameObject("Zona_Rural_Y_Caminos_Secundarios").transform;
         ruralRoot.SetParent(mapRoot, false);
         ruralRoot.position = new Vector3(76f, 0f, -28f);
-        MakePart(ruralRoot, PrimitiveType.Cube, "Corral de Piedra Norte", new Vector3(0f, 0.6f, 0f), new Vector3(14f, 1.2f, 14f), new Color(0.48f, 0.44f, 0.38f), true, keepCollider: true);
-        MakePart(ruralRoot, PrimitiveType.Cylinder, "Silo Agrícola 1", new Vector3(10f, 2.8f, 6f), new Vector3(3.8f, 2.8f, 3.8f), new Color(0.82f, 0.64f, 0.44f), true, keepCollider: true);
-        MakePart(ruralRoot, PrimitiveType.Cylinder, "Silo Agrícola 2", new Vector3(10f, 2.8f, -6f), new Vector3(3.8f, 2.8f, 3.8f), new Color(0.78f, 0.60f, 0.40f), true, keepCollider: true);
+        var corralRural = AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Corral_Pirca", ruralRoot, "Corral de Piedra Norte", Vector3.zero, Quaternion.identity, Vector3.one);
+        if (corralRural != null)
+        {
+            var bc = corralRural.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.7f, 0f);
+            bc.size = new Vector3(13.8f, 1.4f, 13.8f);
+        }
+        var silo1 = AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Silo_Andino", ruralRoot, "Silo Agrícola 1", new Vector3(10.5f, 0f, 6f), Quaternion.identity, Vector3.one);
+        if (silo1 != null) { var sc = silo1.AddComponent<CapsuleCollider>(); sc.center = new Vector3(0f, 2.8f, 0f); sc.radius = 2.0f; sc.height = 5.8f; }
+        var silo2 = AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Entorno/Prefab_Silo_Andino", ruralRoot, "Silo Agrícola 2", new Vector3(10.5f, 0f, -6f), Quaternion.identity, Vector3.one);
+        if (silo2 != null) { var sc = silo2.AddComponent<CapsuleCollider>(); sc.center = new Vector3(0f, 2.8f, 0f); sc.radius = 2.0f; sc.height = 5.8f; }
         RegisterSolidRectL2(76f, -28f, 14.4f, 14.4f);
-        RegisterSolidRectL2(86f, -22f, 4.2f, 4.2f);
-        RegisterSolidRectL2(86f, -34f, 4.2f, 4.2f);
+        RegisterSolidRectL2(86.5f, -22f, 4.4f, 4.4f);
+        RegisterSolidRectL2(86.5f, -34f, 4.4f, 4.4f);
         worldBillboards.Add(AddWorldLabel(ruralRoot, "ZONA RURAL Y SILOS AGRÍCOLAS (ESTE)\n[TESOROS Y REPUESTOS OCULTOS]", 5.2f, new Color(0.55f, 1f, 0.68f)));
 
         // 3. ESPACIOS OCULTOS Y PUNTOS DE INTERÉS DISTRIBUIDOS POR EL MAPA AMPLIADO (Minijuego 1)
         SpawnTreasureNode(mapRoot, "L2_Treasure_GoldChest_Rural", "Cofre de Oro de los Huanca",
-            "Pista 1: Oculto junto a los Silos Agrícolas en la Zona Rural (Este, X=+72).", PointRewardType.MedallaOro, 50, new Vector3(72f, 0.8f, -12f), new Color(1f, 0.84f, 0.12f));
+            "Pista 1: Oculto junto a los Silos Agrícolas en la Zona Rural (Este, X=+72).", PointRewardType.MedallaOro, 50, new Vector3(72f, 0.35f, -12f), new Color(1f, 0.84f, 0.12f));
         SpawnTreasureNode(mapRoot, "L2_Treasure_Star_Market", "Estrella Comercial de Pucarani",
-            "Pista 2: Al fondo de la Gran Feria Comercial (Oeste, X=-68).", PointRewardType.Estrella, 40, new Vector3(-68f, 0.85f, 22f), new Color(0.28f, 0.94f, 1f));
+            "Pista 2: Al fondo de la Gran Feria Comercial (Oeste, X=-68).", PointRewardType.Estrella, 40, new Vector3(-68f, 0.38f, 22f), new Color(0.28f, 0.94f, 1f));
         SpawnTreasureNode(mapRoot, "L2_Treasure_Secret_South", "Reliquia Secreta del Camino Sur",
-            "Pista 3: En el portal de piedra al extremo Sur (Z=-78).", PointRewardType.ObjetoSecreto, 25, new Vector3(26f, 0.85f, -78f), new Color(0.88f, 0.32f, 1f));
+            "Pista 3: En el portal de piedra al extremo Sur (Z=-78).", PointRewardType.ObjetoSecreto, 25, new Vector3(26f, 0.38f, -78f), new Color(0.88f, 0.32f, 1f));
         SpawnTreasureNode(mapRoot, "L2_Treasure_Secret_NorthWest", "Herramienta Ancestral Escondida",
-            "Pista 4: En el barrio colonial Noroeste (X=-58, Z=+62).", PointRewardType.ObjetoSecreto, 25, new Vector3(-58f, 0.85f, 62f), new Color(0.95f, 0.45f, 0.20f));
+            "Pista 4: En el barrio colonial Noroeste (X=-58, Z=+62).", PointRewardType.ObjetoSecreto, 25, new Vector3(-58f, 0.38f, 62f), new Color(0.95f, 0.45f, 0.20f));
         SpawnTreasureNode(mapRoot, "L2_Treasure_SpecialCoin_Plaza", "Moneda Especial de la Plaza",
-            "Pista 5: En el cruce de la Avenida Este-Oeste con la Plaza Central.", PointRewardType.MonedaEspecial, 15, new Vector3(14f, 0.85f, -14f), new Color(1f, 0.62f, 0.15f));
+            "Pista 5: En el cruce de la Avenida Este-Oeste con la Plaza Central.", PointRewardType.MonedaEspecial, 15, new Vector3(14f, 0.38f, -14f), new Color(1f, 0.62f, 0.15f));
         SpawnTreasureNode(mapRoot, "L2_Treasure_SpecialCoin_East", "Moneda Especial del Mirador Este",
-            "Pista 6: Por la avenida secundaria Noreste (X=+58, Z=+58).", PointRewardType.MonedaEspecial, 15, new Vector3(58f, 0.85f, 58f), new Color(1f, 0.62f, 0.15f));
+            "Pista 6: Por la avenida secundaria Noreste (X=+58, Z=+58).", PointRewardType.MonedaEspecial, 15, new Vector3(58f, 0.38f, 58f), new Color(1f, 0.62f, 0.15f));
 
         // 4. CARGAS PARA COOPERACIÓN TEMPORAL: "EL PEDIDO URGENTE" DISTRIBUIDAS EN FERIA (OESTE) Y TALLER/RURAL (ESTE)
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt1", "Alforja de Quinua Real (Rol J1)", true, new Vector3(-48f, 0.75f, -24f));
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt2", "Saco de Chuño Selecto (Rol J1)", true, new Vector3(-48f, 0.75f, 0f));
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt3", "Fardo de Tejido Aguayo (Rol J1)", true, new Vector3(-48f, 0.75f, 24f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt1", "Alforja de Quinua Real (Rol J1)", true, new Vector3(-48f, 0.38f, -24f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt2", "Saco de Chuño Selecto (Rol J1)", true, new Vector3(-48f, 0.38f, 0f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mkt3", "Fardo de Tejido Aguayo (Rol J1)", true, new Vector3(-48f, 0.38f, 24f));
 
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech1", "Caja de Rodamientos Sellados (Rol J2)", false, new Vector3(48f, 0.75f, -28f));
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech2", "Bobina de Cable de Freno (Rol J2)", false, new Vector3(48f, 0.75f, 4f));
-        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech3", "Tambor de Grasa Grafitada (Rol J2)", false, new Vector3(48f, 0.75f, 34f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech1", "Caja de Rodamientos Sellados (Rol J2)", false, new Vector3(48f, 0.38f, -28f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech2", "Bobina de Cable de Freno (Rol J2)", false, new Vector3(48f, 0.38f, 4f));
+        SpawnUrgentCargo(mapRoot, "L2_Urgent_Mech3", "Tambor de Grasa Grafitada (Rol J2)", false, new Vector3(48f, 0.38f, 34f));
     }
 
     void SpawnTreasureNode(Transform parent, string id, string title, string hint, PointRewardType type, int pts, Vector3 pos, Color col)
@@ -501,8 +469,17 @@ public sealed class Nivel2Manager : MonoBehaviour
         root.SetParent(parent, false);
         root.position = pos;
 
-        MakePart(root, PrimitiveType.Cube, "Cofre Base", new Vector3(0f, 0.25f, 0f), new Vector3(0.95f, 0.65f, 0.75f), col, true);
-        MakePart(root, PrimitiveType.Cylinder, "Aro Luz", new Vector3(0f, -0.55f, 0f), new Vector3(1.8f, 0.04f, 1.8f), col, true);
+        string prefabPath = type == PointRewardType.MedallaOro ? "Prefabs/Items/Prefab_Item_CofreOro"
+            : (type == PointRewardType.Estrella ? "Prefabs/Items/Prefab_Item_EstrellaAndina" : "Prefabs/Items/Prefab_Item_MonedaAndina");
+        AndeanCharacterSystem.SpawnStylizedPrefab(prefabPath, root, title + "_Modelo", Vector3.zero, Quaternion.identity, Vector3.one * 0.95f);
+        var ltGo = new GameObject("Luz_Tesoro");
+        ltGo.transform.SetParent(root, false);
+        ltGo.transform.localPosition = new Vector3(0f, 0.7f, 0f);
+        var lt = ltGo.AddComponent<Light>();
+        lt.type = LightType.Point;
+        lt.color = col;
+        lt.intensity = 1.4f;
+        lt.range = 4.5f;
         worldBillboards.Add(AddWorldLabel(root, $"★ {title.ToUpperInvariant()} (+{pts} PTS) ★\n[ACÉRCATE O PULSA E / ENTER]", 1.6f, col));
 
         treasures.Add(new TreasureNode
@@ -524,7 +501,8 @@ public sealed class Nivel2Manager : MonoBehaviour
         root.position = pos;
 
         Color col = forP1Market ? new Color(0.22f, 0.75f, 1f) : new Color(1f, 0.45f, 0.28f);
-        MakePart(root, PrimitiveType.Cylinder, "Carga", Vector3.zero, new Vector3(0.85f, 0.45f, 0.85f), col, true);
+        string prefabPath = forP1Market ? "Prefabs/Items/Prefab_Item_Chuno" : "Prefabs/Items/Prefab_Item_Tuercas";
+        AndeanCharacterSystem.SpawnStylizedPrefab(prefabPath, root, label + "_Modelo", Vector3.zero, Quaternion.identity, Vector3.one * 0.95f);
         worldBillboards.Add(AddWorldLabel(root, $"PEDIDO URGENTE: {label}\n[RECOGER AUTOMÁTICO]", 1.35f, col));
 
         urgentCargos.Add(new UrgentCargoNode
@@ -711,23 +689,16 @@ public sealed class Nivel2Manager : MonoBehaviour
         questNpc.rotation = Quaternion.Euler(0, 95f, 0);
         questNpc.localScale = Vector3.one;
 
-        var tomasaModel = AndeanCharacterSystem.SpawnAndeanNpc(questNpc, AndeanCharacterSystem.CharacterRole.DonaTomasa, 3.55f);
-        if (tomasaModel != null)
+        var tomasaModel = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonaTomasa", questNpc, "Modelo 3D Doña Tomasa",
+            Vector3.zero, Quaternion.identity, 2.50f, AndeanCharacterSystem.CharacterAnimState.Idle);
+        if (tomasaModel == null)
         {
-            tomasaModel.name = "Modelo 3D Doña Tomasa";
+            AndeanCharacterSystem.SpawnAndeanNpc(questNpc, AndeanCharacterSystem.CharacterRole.DonaTomasa, 2.50f);
         }
-        else
-        {
-            MakePart(questNpc, PrimitiveType.Capsule, "Pollera", new Vector3(0, 1.3f, 0), new Vector3(1.2f, 1.7f, 1.0f), new Color(.45f, .18f, .32f));
-            MakePart(questNpc, PrimitiveType.Sphere, "Rostro", new Vector3(0, 2.95f, 0), Vector3.one * .68f, new Color(.68f, .43f, .28f));
-        }
-        worldBillboards.Add(AddWorldLabel(questNpc, "DOÑA TOMASA · INTERCAMBIO CON VENDEDORES\n[PULSA E / ENTER O TECLA 2]", 4.1f, new Color(1f, .92f, .64f)));
+        worldBillboards.Add(AddWorldLabel(questNpc, "DOÑA TOMASA · INTERCAMBIO CON VENDEDORES\n[PULSA E / ENTER O TECLA 2]", 3.0f, new Color(1f, .92f, .64f)));
 
-        GameObject villagerPrefab = null;
-#if UNITY_EDITOR
-        villagerPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(VillagerFbxPath);
-#endif
-        BuildChallengeMasterNpcs(villagerPrefab);
+        BuildChallengeMasterNpcs();
 
         // Power-ups de impulso
         Vector3[] boostPositions = { new Vector3(0, .82f, -20), new Vector3(-2.2f, .82f, 8), new Vector3(2.2f, .82f, 27) };
@@ -735,13 +706,11 @@ public sealed class Nivel2Manager : MonoBehaviour
         {
             var boostRoot = new GameObject("Power-up - impulso " + (i + 1)).transform;
             boostRoot.position = boostPositions[i];
-            var body = RealisticEnvironmentGenerator.CreateRealisticBoulder(boostRoot, "Cristal energético", Vector3.zero, new Vector3(.65f, 1.1f, .65f), new Color(.22f, .82f, .95f), false);
-            var mat = new Material(shader) { color = new Color(.22f, .86f, .98f) };
-            body.GetComponent<Renderer>().sharedMaterial = mat;
+            AndeanCharacterSystem.SpawnStylizedPrefab("Prefabs/Items/Prefab_Item_EstrellaAndina", boostRoot, "Impulso_Velocidad", Vector3.zero, Quaternion.identity, Vector3.one * 1.1f);
             pickups.Add(new Pickup { target = boostRoot, boost = true });
         }
 
-        Vector3[] rockPositions = { new Vector3(-3.6f, .48f, -17), new Vector3(3.5f, .52f, 1), new Vector3(-3.5f, .48f, 23) };
+        Vector3[] rockPositions = { new Vector3(-3.6f, 0f, -17), new Vector3(3.5f, 0f, 1), new Vector3(-3.5f, 0f, 23) };
         foreach (var pos in rockPositions)
         {
             var rock = RealisticEnvironmentGenerator.CreateRealisticBoulder(null, "Roca del camino", pos, new Vector3(1.85f, 1.15f, 1.55f), new Color(0.46f, 0.41f, 0.36f), true);
@@ -751,15 +720,27 @@ public sealed class Nivel2Manager : MonoBehaviour
         var workshopTrigger = GameObject.Find("Taller - entrada");
         Vector3 workshopPos = workshopTrigger != null ? workshopTrigger.transform.position : new Vector3(0, 0, 74f);
         if (workshopPos.z < 50f) workshopPos = new Vector3(0f, 0f, 74f);
-        var ringObj = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        ringObj.name = "Zona de entrega del taller";
-        ringObj.transform.position = new Vector3(workshopPos.x, 0.04f, workshopPos.z);
-        ringObj.transform.localScale = new Vector3(4.5f, 0.04f, 4.5f);
-        var ringCol = ringObj.GetComponent<Collider>();
-        if (ringCol != null) Destroy(ringCol);
-        var ringMat = new Material(shader) { color = new Color(.96f, .72f, .20f) };
-        ringObj.GetComponent<Renderer>().sharedMaterial = ringMat;
-        workshopRing = ringObj.transform;
+        var umbralGo = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Umbral_Taller_Andino",
+            null,
+            "Umbral_Taller_Don_Braulio",
+            new Vector3(workshopPos.x, 0f, workshopPos.z),
+            Quaternion.identity,
+            Vector3.one);
+        if (umbralGo == null)
+        {
+            umbralGo = new GameObject("Umbral_Taller_Don_Braulio");
+            umbralGo.transform.position = new Vector3(workshopPos.x, 0f, workshopPos.z);
+        }
+        workshopRing = umbralGo.transform;
+        var wLightGo = new GameObject("Luz_Umbral_Taller");
+        wLightGo.transform.SetParent(workshopRing, false);
+        wLightGo.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+        workshopReadyLight = wLightGo.AddComponent<Light>();
+        workshopReadyLight.type = LightType.Point;
+        workshopReadyLight.color = new Color(1f, 0.80f, 0.35f);
+        workshopReadyLight.intensity = 1.6f;
+        workshopReadyLight.range = 10f;
         worldBillboards.Add(AddWorldLabel(workshopRing, "TALLER DE LOS HUANCA (NORTE) · REPARACIÓN EN 5 ETAPAS\n[PULSA E / ENTER O TECLA 5]", 2.2f, new Color(1f, .92f, .58f)));
 
         BuildDonBraulioWorkshop(workshopPos);
@@ -767,262 +748,77 @@ public sealed class Nivel2Manager : MonoBehaviour
     }
 
     /// <summary>
-    /// Construye el Complejo del Taller de Don Braulio (Maestro de los Huancas) con bancos de trabajo,
-    /// tableros de herramientas, soportes de armado, cuadros de bicicleta, ruedas colgadas, cadenas, piñones y fragua.
+    /// Construye el Complejo del Taller de Don Braulio usando el Prefab estilizado de Blender
+    /// junto con 2 MTB reales en exhibición, Don Braulio, Tato Huanca y faroles cálidos.
     /// </summary>
     void BuildDonBraulioWorkshop(Vector3 entryPos)
     {
+        var tallerObj = GameObject.Find("Taller");
+        if (tallerObj != null)
+        {
+            foreach (Transform ch in tallerObj.transform)
+            {
+                if (ch.name != "Taller - entrada")
+                    ch.gameObject.SetActive(false);
+            }
+        }
+
         var root = new GameObject("Taller_Don_Braulio_Complejo").transform;
         root.position = new Vector3(entryPos.x, 0f, entryPos.z + 9f);
 
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
-        var adobeMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.86f, 0.68f, 0.48f), new Vector2(3f, 2f));
-        var roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 3f));
-        var rockMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.48f, 0.44f, 0.38f), new Vector2(2f, 2f));
-        var aguayoMat = RealisticEnvironmentGenerator.GetAguayoMaterial(new Color(0.85f, 0.22f, 0.18f), new Vector2(4f, 1f));
+        AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Taller_Don_Braulio",
+            root,
+            "Edificio_Taller_Don_Braulio",
+            Vector3.zero,
+            Quaternion.Euler(0f, 180f, 0f),
+            Vector3.one * 1.05f);
 
-        // 1. ESTRUCTURA PRINCIPAL DEL TALLER (Adobe + Zócalo de Piedra + Techo de Tejas Andinas)
-        var backWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        backWall.name = "Pared_Fondo_Taller";
-        backWall.transform.SetParent(root, false);
-        backWall.transform.localPosition = new Vector3(0f, 2.75f, 6.2f);
-        backWall.transform.localScale = new Vector3(15.5f, 5.5f, 0.8f);
-        backWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+        worldBillboards.Add(AddWorldLabel(root, "TALLER DE BICICLETAS DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 5.6f, new Color(1f, 0.94f, 0.55f)));
 
-        var leftWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        leftWall.name = "Pared_Lateral_Izq";
-        leftWall.transform.SetParent(root, false);
-        leftWall.transform.localPosition = new Vector3(-7.4f, 2.75f, 0f);
-        leftWall.transform.localScale = new Vector3(0.8f, 5.5f, 12.8f);
-        leftWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+        // 2 bicicletas MTB detalladas en los puestos de armado dentro del taller
+        var bike1 = MountainBikeBuilder.BuildDetailedMtb(root, "Bici_Taller_1", new Color(0.88f, 0.22f, 0.18f), new Color(0.98f, 0.78f, 0.16f), 0.95f);
+        bike1.transform.localPosition = new Vector3(-2.2f, 0.05f, 1.0f);
+        bike1.transform.localRotation = Quaternion.Euler(0f, 35f, 0f);
 
-        var rightWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        rightWall.name = "Pared_Lateral_Der";
-        rightWall.transform.SetParent(root, false);
-        rightWall.transform.localPosition = new Vector3(7.4f, 2.75f, 0f);
-        rightWall.transform.localScale = new Vector3(0.8f, 5.5f, 12.8f);
-        rightWall.GetComponent<Renderer>().sharedMaterial = adobeMat;
+        var bike2 = MountainBikeBuilder.BuildDetailedMtb(root, "Bici_Taller_2", new Color(0.18f, 0.55f, 0.92f), new Color(0.98f, 0.78f, 0.16f), 0.95f);
+        bike2.transform.localPosition = new Vector3(2.2f, 0.05f, 1.0f);
+        bike2.transform.localRotation = Quaternion.Euler(0f, -35f, 0f);
 
-        var stoneBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        stoneBase.name = "Zocalo_Piedra";
-        stoneBase.transform.SetParent(root, false);
-        stoneBase.transform.localPosition = new Vector3(0f, 0.5f, 0.4f);
-        stoneBase.transform.localScale = new Vector3(16f, 1.0f, 13f);
-        stoneBase.GetComponent<Renderer>().sharedMaterial = rockMat;
+        // Don Braulio (Maestro Mecánico de los Huancas) frente a su banco
+        var donBraulioObj = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_DonBraulio", root, "Don_Braulio_Maestro",
+            new Vector3(-3.6f, 0.16f, 2.5f), Quaternion.Euler(0f, 175f, 0f),
+            2.55f, AndeanCharacterSystem.CharacterAnimState.Idle);
+        if (donBraulioObj != null)
+            worldBillboards.Add(AddWorldLabel(donBraulioObj.transform, "DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 2.95f, new Color(1f, 0.94f, 0.55f)));
 
-        var workshopFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        workshopFloor.name = "Piso_Taller";
-        workshopFloor.transform.SetParent(root, false);
-        workshopFloor.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-        workshopFloor.transform.localScale = new Vector3(14.6f, 0.1f, 12f);
-        workshopFloor.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(6f, 6f));
+        // Tato Huanca (Joven Aprendiz y Juez) junto al acceso del taller
+        var tatoObj = AndeanCharacterSystem.SpawnCharacterPrefab(
+            "Prefab_TatoHuanca", root, "Tato_Huanca_Aprendiz",
+            new Vector3(2.4f, 0.16f, -1.6f), Quaternion.Euler(0f, 165f, 0f),
+            2.45f, AndeanCharacterSystem.CharacterAnimState.Idle);
+        if (tatoObj != null)
+            worldBillboards.Add(AddWorldLabel(tatoObj.transform, "TATO HUANCA\n★ APRENDIZ MECÁNICO Y JUEZ DE PISTA ★", 2.85f, new Color(0.4f, 0.95f, 1f)));
 
-        float[] colX = { -6.8f, -2.4f, 2.4f, 6.8f };
-        for (int i = 0; i < colX.Length; i++)
-        {
-            var col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            col.name = "Columna_Madera_" + i;
-            col.transform.SetParent(root, false);
-            col.transform.localPosition = new Vector3(colX[i], 2.6f, -5.8f);
-            col.transform.localScale = new Vector3(0.42f, 2.6f, 0.42f);
-            col.GetComponent<Renderer>().sharedMaterial = woodMat;
-        }
-
-        var frontBeam = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        frontBeam.name = "Viga_Madera_Frontal";
-        frontBeam.transform.SetParent(root, false);
-        frontBeam.transform.localPosition = new Vector3(0f, 5.25f, -5.8f);
-        frontBeam.transform.localScale = new Vector3(15.2f, 0.45f, 0.45f);
-        frontBeam.GetComponent<Renderer>().sharedMaterial = woodMat;
-
-        var roofLeft = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        roofLeft.name = "Tejado_Aguas_Izq";
-        roofLeft.transform.SetParent(root, false);
-        roofLeft.transform.localPosition = new Vector3(-3.8f, 6.2f, 0.2f);
-        roofLeft.transform.localRotation = Quaternion.Euler(0f, 0f, 18f);
-        roofLeft.transform.localScale = new Vector3(8.5f, 0.35f, 14.2f);
-        roofLeft.GetComponent<Renderer>().sharedMaterial = roofMat;
-
-        var roofRight = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        roofRight.name = "Tejado_Aguas_Der";
-        roofRight.transform.SetParent(root, false);
-        roofRight.transform.localPosition = new Vector3(3.8f, 6.2f, 0.2f);
-        roofRight.transform.localRotation = Quaternion.Euler(0f, 0f, -18f);
-        roofRight.transform.localScale = new Vector3(8.5f, 0.35f, 14.2f);
-        roofRight.GetComponent<Renderer>().sharedMaterial = roofMat;
-
-        var signPlank = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        signPlank.name = "Cartel_Taller_Don_Braulio";
-        signPlank.transform.SetParent(root, false);
-        signPlank.transform.localPosition = new Vector3(0f, 4.6f, -6.1f);
-        signPlank.transform.localScale = new Vector3(7.2f, 0.95f, 0.15f);
-        signPlank.GetComponent<Renderer>().sharedMaterial = woodMat;
-
-        var aguayoBanner = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        aguayoBanner.name = "Cenefa_Aguayo_Taller";
-        aguayoBanner.transform.SetParent(root, false);
-        aguayoBanner.transform.localPosition = new Vector3(0f, 4.05f, -6.05f);
-        aguayoBanner.transform.localScale = new Vector3(7.4f, 0.18f, 0.08f);
-        aguayoBanner.GetComponent<Renderer>().sharedMaterial = aguayoMat;
-
-        worldBillboards.Add(AddWorldLabel(signPlank.transform, "TALLER DE BICICLETAS DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 0.9f, new Color(1f, 0.94f, 0.55f)));
-
-        // 2. BANCOS DE TRABAJO Y TABLERO DE HERRAMIENTAS
-        var bench1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        bench1.name = "Banco_Trabajo_Principal";
-        bench1.transform.SetParent(root, false);
-        bench1.transform.localPosition = new Vector3(-3.8f, 0.95f, 4.4f);
-        bench1.transform.localScale = new Vector3(4.5f, 0.95f, 1.4f);
-        bench1.GetComponent<Renderer>().sharedMaterial = woodMat;
-
-        var vise = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        vise.name = "Tornillo_De_Banco";
-        vise.transform.SetParent(root, false);
-        vise.transform.localPosition = new Vector3(-5.5f, 1.6f, 4.3f);
-        vise.transform.localScale = new Vector3(0.55f, 0.45f, 0.65f);
-        vise.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        var toolBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        toolBoard.name = "Tablero_Herramientas";
-        toolBoard.transform.SetParent(root, false);
-        toolBoard.transform.localPosition = new Vector3(-3.8f, 2.7f, 5.7f);
-        toolBoard.transform.localScale = new Vector3(4.8f, 2.0f, 0.12f);
-        toolBoard.GetComponent<Renderer>().sharedMaterial = woodMat;
-
-        MakePart(root, PrimitiveType.Cylinder, "Bomba_De_Pie_Bici", new Vector3(-1.8f, 0.65f, 4.2f), new Vector3(0.22f, 0.65f, 0.22f), new Color(0.85f, 0.2f, 0.2f), true);
-        MakePart(root, PrimitiveType.Cube, "Caja_Herramientas_Metal", new Vector3(-2.8f, 1.55f, 4.4f), new Vector3(0.9f, 0.4f, 0.45f), new Color(0.2f, 0.5f, 0.8f), true);
-        MakePart(root, PrimitiveType.Cylinder, "Lata_Aceite_Cadena", new Vector3(-4.4f, 1.55f, 4.3f), new Vector3(0.22f, 0.3f, 0.22f), new Color(0.95f, 0.75f, 0.15f), true);
-
-        // 3. SOPORTES DE REPARACIÓN Y CUADROS DE BICICLETAS EN MONTAJE
-        var stand1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        stand1.name = "Soporte_Armado_1";
-        stand1.transform.SetParent(root, false);
-        stand1.transform.localPosition = new Vector3(-2.2f, 1.1f, 1.2f);
-        stand1.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
-        stand1.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        var bike1 = MountainBikeBuilder.BuildDetailedMtb(stand1.transform, "Bici_Taller_1", new Color(0.88f, 0.22f, 0.18f), 0.95f);
-        bike1.transform.localPosition = new Vector3(0f, 0.75f, 0f);
-
-        var stand2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        stand2.name = "Soporte_Armado_2";
-        stand2.transform.SetParent(root, false);
-        stand2.transform.localPosition = new Vector3(2.2f, 1.1f, 1.2f);
-        stand2.transform.localScale = new Vector3(0.18f, 1.1f, 0.18f);
-        stand2.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        var bike2 = MountainBikeBuilder.BuildDetailedMtb(stand2.transform, "Bici_Taller_2", new Color(0.18f, 0.55f, 0.92f), 0.95f);
-        bike2.transform.localPosition = new Vector3(0f, 0.75f, 0f);
-
-        // Don Braulio (Maestro Mecánico de los Huancas) junto a su banco de trabajo
-        var donBraulioObj = new GameObject("Don_Braulio_Maestro");
-        donBraulioObj.transform.SetParent(root, false);
-        donBraulioObj.transform.localPosition = new Vector3(-3.8f, 0.1f, 3.2f);
-        donBraulioObj.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-        AndeanCharacterSystem.SpawnAndeanNpc(donBraulioObj.transform, AndeanCharacterSystem.CharacterRole.DonBraulio, 3.6f);
-        worldBillboards.Add(AddWorldLabel(donBraulioObj.transform, "DON BRAULIO\n★ MAESTRO MECÁNICO DE LOS HUANCAS ★", 4.1f, new Color(1f, 0.94f, 0.55f)));
-
-        // Tato Huanca (Joven Aprendiz y Juez) junto al segundo banco de armado
-        var tatoObj = new GameObject("Tato_Huanca_Aprendiz");
-        tatoObj.transform.SetParent(root, false);
-        tatoObj.transform.localPosition = new Vector3(2.2f, 0.1f, -0.4f);
-        tatoObj.transform.localRotation = Quaternion.Euler(0f, 15f, 0f);
-        AndeanCharacterSystem.SpawnAndeanNpc(tatoObj.transform, AndeanCharacterSystem.CharacterRole.TatoHuanca, 3.5f);
-        worldBillboards.Add(AddWorldLabel(tatoObj.transform, "TATO HUANCA\n★ APRENDIZ MECÁNICO Y JUEZ DE PISTA ★", 4.0f, new Color(0.4f, 0.95f, 1f)));
-
-        var truingStand = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        truingStand.name = "Centrador_Ruedas";
-        truingStand.transform.SetParent(root, false);
-        truingStand.transform.localPosition = new Vector3(4.2f, 1.1f, 4.4f);
-        truingStand.transform.localScale = new Vector3(1.1f, 1.1f, 0.8f);
-        truingStand.GetComponent<Renderer>().sharedMaterial = woodMat;
-
-        var truingWheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        truingWheel.name = "Rueda_En_Centrador";
-        truingWheel.transform.SetParent(root, false);
-        truingWheel.transform.localPosition = new Vector3(4.2f, 2.0f, 4.4f);
-        truingWheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-        truingWheel.transform.localScale = new Vector3(0.85f, 0.08f, 0.85f);
-        truingWheel.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        // 4. RUEDAS COLGADAS DE LAS VIGAS DEL TECHO Y PILAS DE NEUMÁTICOS
-        float[] wheelX = { -4.5f, -2.5f, 2.5f, 4.5f };
-        for (int i = 0; i < wheelX.Length; i++)
-        {
-            var rope = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            rope.name = "Cuerda_Rueda_" + i;
-            rope.transform.SetParent(root, false);
-            rope.transform.localPosition = new Vector3(wheelX[i], 4.2f, 2.0f);
-            rope.transform.localScale = new Vector3(0.04f, 0.7f, 0.04f);
-            rope.GetComponent<Renderer>().sharedMaterial = woodMat;
-            Destroy(rope.GetComponent<Collider>());
-
-            var wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            wheel.name = "Rueda_Colgada_" + i;
-            wheel.transform.SetParent(root, false);
-            wheel.transform.localPosition = new Vector3(wheelX[i], 3.4f, 2.0f);
-            wheel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            wheel.transform.localScale = new Vector3(0.88f, 0.06f, 0.88f);
-            wheel.GetComponent<Renderer>().sharedMaterial = rockMat;
-            Destroy(wheel.GetComponent<Collider>());
-        }
-
-        for (int i = 0; i < 4; i++)
-        {
-            var tire = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            tire.name = "Neumatico_Apilado_" + i;
-            tire.transform.SetParent(root, false);
-            tire.transform.localPosition = new Vector3(5.8f, 0.12f + i * 0.22f, 4.5f);
-            tire.transform.localScale = new Vector3(0.95f, 0.10f, 0.95f);
-            tire.GetComponent<Renderer>().sharedMaterial = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.12f, 0.12f, 0.12f), Vector2.one);
-        }
-
-        // 5. RINCÓN DE FORJA Y HERRERÍA ANDINA
-        var forge = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        forge.name = "Fragua_Taller";
-        forge.transform.SetParent(root, false);
-        forge.transform.localPosition = new Vector3(5.2f, 0.7f, -1.8f);
-        forge.transform.localScale = new Vector3(1.8f, 1.4f, 1.8f);
-        forge.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        var embers = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        embers.name = "Brasas_Fragua";
-        embers.transform.SetParent(root, false);
-        embers.transform.localPosition = new Vector3(5.2f, 1.45f, -1.8f);
-        embers.transform.localScale = new Vector3(1.2f, 0.1f, 1.2f);
-        var emberMat = new Material(RealisticEnvironmentGenerator.LitShader) { color = new Color(1.0f, 0.35f, 0.05f) };
-        if (emberMat.HasProperty("_EmissionColor"))
-        {
-            emberMat.EnableKeyword("_EMISSION");
-            emberMat.SetColor("_EmissionColor", new Color(1.0f, 0.35f, 0.05f) * 2.8f);
-        }
-        embers.GetComponent<Renderer>().sharedMaterial = emberMat;
-
-        var anvil = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        anvil.name = "Yunque_Herrero";
-        anvil.transform.SetParent(root, false);
-        anvil.transform.localPosition = new Vector3(3.8f, 0.65f, -1.8f);
-        anvil.transform.localScale = new Vector3(0.7f, 0.65f, 1.1f);
-        anvil.GetComponent<Renderer>().sharedMaterial = rockMat;
-
-        // 6. ILUMINACIÓN CÁLIDA INTERIOR DEL TALLER
+        // Iluminación cálida interior del taller
         var lamp1 = new GameObject("Farol_Calido_Taller_1");
         lamp1.transform.SetParent(root, false);
-        lamp1.transform.localPosition = new Vector3(-2.8f, 3.8f, 2.5f);
+        lamp1.transform.localPosition = new Vector3(-2.8f, 3.8f, 2.2f);
         var light1 = lamp1.AddComponent<Light>();
         light1.type = LightType.Point;
         light1.color = new Color(1f, 0.78f, 0.42f);
-        light1.intensity = 2.4f;
-        light1.range = 14f;
+        light1.intensity = 2.6f;
+        light1.range = 16f;
 
         var lamp2 = new GameObject("Farol_Calido_Taller_2");
         lamp2.transform.SetParent(root, false);
-        lamp2.transform.localPosition = new Vector3(3.2f, 3.8f, 2.5f);
+        lamp2.transform.localPosition = new Vector3(3.2f, 3.8f, 2.2f);
         var light2 = lamp2.AddComponent<Light>();
         light2.type = LightType.Point;
         light2.color = new Color(1f, 0.72f, 0.38f);
-        light2.intensity = 2.2f;
-        light2.range = 14f;
+        light2.intensity = 2.4f;
+        light2.range = 16f;
 
         float rz = entryPos.z + 9f;
         RegisterSolidRectL2(entryPos.x, rz + 6.2f, 16f, 1.2f);
@@ -1033,105 +829,72 @@ public sealed class Nivel2Manager : MonoBehaviour
     }
 
     /// <summary>
-    /// Construye chacras andinas (cultivos de papa, quinua y habas con surcos),
-    /// corrales tradicionales de pirca de piedra y cercos de madera labrada.
+    /// Construye chacras andinas con surcos reales, corrales de pirca de piedra,
+    /// cercos de madera, ichu dorado y cactus cardón.
     /// </summary>
     void BuildVillageOrchardsAndCorrals()
     {
         var root = new GameObject("Chacras_Y_Corrales_Andinos_Nivel2").transform;
 
-        var earthMat = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(6f, 6f));
-        var stoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.50f, 0.46f, 0.40f), new Vector2(3f, 3f));
-        var woodMat = RealisticEnvironmentGenerator.GetWoodMaterial(new Vector2(2f, 2f));
-
-        // 1. CHACRA DE PAPA Y QUINUA (Sector Suroeste: X = -38, Z = -58)
+        // 1. CHACRA DE PAPA Y QUINUA CON SURCOS ESCULPIDOS EN BLENDER (Sector Suroeste: X = -38, Z = -58)
         var plot1 = new GameObject("Chacra_Papas_Quinua").transform;
         plot1.SetParent(root, false);
-        plot1.position = new Vector3(-38f, 0.02f, -58f);
+        plot1.position = new Vector3(-38f, 0.01f, -58f);
 
-        var plotBase1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        plotBase1.name = "Parcela_Tierra_1";
-        plotBase1.transform.SetParent(plot1, false);
-        plotBase1.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-        plotBase1.transform.localScale = new Vector3(18f, 0.12f, 16f);
-        plotBase1.GetComponent<Renderer>().sharedMaterial = earthMat;
-        Destroy(plotBase1.GetComponent<Collider>());
+        AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Chacra_Andina",
+            plot1,
+            "Terreno_Chacra_Esculpida",
+            Vector3.zero,
+            Quaternion.identity,
+            Vector3.one);
 
         for (int row = -6; row <= 6; row += 3)
         {
-            var furrow = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            furrow.name = "Surco_Cultivo_" + row;
-            furrow.transform.SetParent(plot1, false);
-            furrow.transform.localPosition = new Vector3(0f, 0.22f, row);
-            furrow.transform.localScale = new Vector3(17f, 0.22f, 1.4f);
-            furrow.GetComponent<Renderer>().sharedMaterial = earthMat;
-            Destroy(furrow.GetComponent<Collider>());
-
             for (float px = -7f; px <= 7f; px += 2.8f)
             {
-                Color plantCol = (row % 2 == 0) ? new Color(0.24f, 0.58f, 0.22f) : new Color(0.88f, 0.72f, 0.20f);
-                MakePart(plot1, PrimitiveType.Sphere, "Mata_Cultivo", new Vector3(px, 0.48f, row), new Vector3(0.75f, 0.45f, 0.75f), plantCol);
+                AndeanCharacterSystem.SpawnStylizedPrefab(
+                    "Prefabs/Entorno/Prefab_Mata_Cultivo_Andino",
+                    plot1,
+                    "Mata_Cultivo",
+                    new Vector3(px, 0.28f, row),
+                    Quaternion.Euler(0f, Mathf.Abs(px * 43f + row * 17f) % 360f, 0f),
+                    Vector3.one * 1.15f);
             }
         }
 
-        for (float fx = -9f; fx <= 9f; fx += 3.6f)
+        for (int f = -1; f <= 1; f += 2)
         {
-            MakePart(plot1, PrimitiveType.Cylinder, "Poste_Cerco", new Vector3(fx, 0.55f, -8.2f), new Vector3(0.18f, 0.55f, 0.18f), woodMat);
-            MakePart(plot1, PrimitiveType.Cylinder, "Poste_Cerco", new Vector3(fx, 0.55f, 8.2f), new Vector3(0.18f, 0.55f, 0.18f), woodMat);
+            for (float fx = -6f; fx <= 6f; fx += 6f)
+            {
+                AndeanCharacterSystem.SpawnStylizedPrefab(
+                    "Prefabs/Entorno/Prefab_Cerca_Madera",
+                    plot1,
+                    "Cerco_Chacra",
+                    new Vector3(fx, 0f, f * 8.4f),
+                    Quaternion.identity,
+                    Vector3.one);
+            }
         }
         RegisterSolidRectL2(-38f, -58f, 18.5f, 16.5f);
 
         // 2. CORRAL TRADICIONAL DE PIRCAS DE PIEDRA (Sector Sureste: X = 38, Z = -58)
-        var corral = new GameObject("Corral_Piedra_Andino").transform;
-        corral.SetParent(root, false);
-        corral.position = new Vector3(38f, 0.02f, -58f);
+        var corral = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Corral_Pirca",
+            root,
+            "Corral_Piedra_Andino",
+            new Vector3(38f, 0.02f, -58f),
+            Quaternion.identity,
+            Vector3.one);
+        if (corral != null)
+        {
+            var bc = corral.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.7f, 0f);
+            bc.size = new Vector3(14.5f, 1.4f, 14.5f);
+        }
+        RegisterSolidRectL2(38f, -58f, 14.8f, 14.8f);
 
-        var wallN = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        wallN.name = "Pirca_Norte";
-        wallN.transform.SetParent(corral, false);
-        wallN.transform.localPosition = new Vector3(0f, 0.65f, 7.5f);
-        wallN.transform.localScale = new Vector3(16f, 1.3f, 1.1f);
-        wallN.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        var wallS = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        wallS.name = "Pirca_Sur";
-        wallS.transform.SetParent(corral, false);
-        wallS.transform.localPosition = new Vector3(0f, 0.65f, -7.5f);
-        wallS.transform.localScale = new Vector3(16f, 1.3f, 1.1f);
-        wallS.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        var wallE = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        wallE.name = "Pirca_Este";
-        wallE.transform.SetParent(corral, false);
-        wallE.transform.localPosition = new Vector3(7.5f, 0.65f, 0f);
-        wallE.transform.localScale = new Vector3(1.1f, 1.3f, 14f);
-        wallE.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        var wallWO = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        wallWO.name = "Pirca_Oeste_1";
-        wallWO.transform.SetParent(corral, false);
-        wallWO.transform.localPosition = new Vector3(-7.5f, 0.65f, 4.2f);
-        wallWO.transform.localScale = new Vector3(1.1f, 1.3f, 6.5f);
-        wallWO.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        var wallW2 = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        wallW2.name = "Pirca_Oeste_2";
-        wallW2.transform.SetParent(corral, false);
-        wallW2.transform.localPosition = new Vector3(-7.5f, 0.65f, -4.2f);
-        wallW2.transform.localScale = new Vector3(1.1f, 1.3f, 6.5f);
-        wallW2.GetComponent<Renderer>().sharedMaterial = stoneMat;
-
-        MakePart(corral, PrimitiveType.Cylinder, "Porton_Poste_1", new Vector3(-7.5f, 0.9f, -1.4f), new Vector3(0.24f, 0.9f, 0.24f), woodMat);
-        MakePart(corral, PrimitiveType.Cylinder, "Porton_Poste_2", new Vector3(-7.5f, 0.9f, 1.4f), new Vector3(0.24f, 0.9f, 0.24f), woodMat);
-        MakePart(corral, PrimitiveType.Cube, "Porton_Barra", new Vector3(-7.5f, 0.8f, 0f), new Vector3(0.18f, 0.25f, 2.7f), woodMat);
-
-        RegisterSolidRectL2(38f, -50.5f, 16.2f, 1.3f);
-        RegisterSolidRectL2(38f, -65.5f, 16.2f, 1.3f);
-        RegisterSolidRectL2(45.5f, -58f, 1.3f, 14.2f);
-        RegisterSolidRectL2(30.5f, -53.8f, 1.3f, 6.7f);
-        RegisterSolidRectL2(30.5f, -62.2f, 1.3f, 6.7f);
-
-        // 3. BOSQUE DE QUEÑUAS ANDINAS (Polylepis)
+        // 3. BOSQUE DE QUEÑUAS ANDINAS, ICHU DORADO Y CACTUS CARDÓN
         Vector3[] quenuaPositions =
         {
             new Vector3(-48f, 0f, -48f),
@@ -1147,10 +910,27 @@ public sealed class Nivel2Manager : MonoBehaviour
         for (int i = 0; i < quenuaPositions.Length; i++)
         {
             RealisticEnvironmentGenerator.CreateAndeanTree(root, quenuaPositions[i], 1.25f);
+            AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Ichu_Paja",
+                root,
+                "Ichu_Orilla_" + i,
+                quenuaPositions[i] + new Vector3(2.2f, 0f, -1.8f),
+                Quaternion.Euler(0f, i * 47f, 0f),
+                Vector3.one * 1.4f);
+            if (i % 2 == 0)
+            {
+                AndeanCharacterSystem.SpawnStylizedPrefab(
+                    "Prefabs/Entorno/Prefab_Cactus_Cardon",
+                    root,
+                    "Cardon_" + i,
+                    quenuaPositions[i] + new Vector3(-3.0f, 0f, 2.5f),
+                    Quaternion.Euler(0f, i * 65f, 0f),
+                    Vector3.one * 1.05f);
+            }
         }
     }
 
-    void BuildChallengeMasterNpcs(GameObject villagerPrefab)
+    void BuildChallengeMasterNpcs()
     {
         Vector3[] positions =
         {
@@ -1159,6 +939,7 @@ public sealed class Nivel2Manager : MonoBehaviour
             new Vector3(0f, 0f, -44f)
         };
         float[] rotations = { 145f, -145f, 0f };
+        string[] prefabIds = { "Prefab_Aldeano_1", "Prefab_Aldeano_2", "Prefab_Cholita_Magenta" };
         string[] labels =
         {
             "MAESTRO DE DESPIECE · CLASIFICACIÓN DE PIEZAS\n[E / ENTER O TECLA 3]",
@@ -1179,24 +960,24 @@ public sealed class Nivel2Manager : MonoBehaviour
             stRoot.rotation = Quaternion.Euler(0f, rotations[i], 0f);
             stRoot.localScale = Vector3.one;
 
-            MakePart(stRoot, PrimitiveType.Cylinder, "Aro Estación", new Vector3(0f, 0.04f, 0f), new Vector3(2.8f, 0.03f, 2.8f), colors[i], true);
+            AndeanCharacterSystem.SpawnStylizedPrefab(
+                "Prefabs/Entorno/Prefab_Farol_Colonial",
+                stRoot,
+                "Farol_Estacion_" + (i + 1),
+                new Vector3(1.65f, 0f, 0.4f),
+                Quaternion.Euler(0f, 180f, 0f),
+                Vector3.one * 0.65f);
 
-            if (villagerPrefab != null)
-            {
-                var model = Instantiate(villagerPrefab, stRoot);
-                model.name = "Modelo Encargado " + (i + 1);
-                model.transform.localPosition = Vector3.zero;
-                model.transform.localRotation = Quaternion.identity;
-                AndeanCharacterSystem.ApplyStylizedMaterials(model.transform, AndeanCharacterSystem.CharacterRole.Villager, colors[i]);
-                RealisticEnvironmentGenerator.NormalizeCharacterHeight(model.transform, 3.55f);
-            }
-            else
-            {
-                MakePart(stRoot, PrimitiveType.Capsule, "Poncho", new Vector3(0, 1.3f, 0), new Vector3(1.2f, 1.7f, 1.0f), colors[i]);
-                MakePart(stRoot, PrimitiveType.Sphere, "Rostro", new Vector3(0, 2.95f, 0), Vector3.one * 0.68f, new Color(0.72f, 0.48f, 0.30f));
-            }
+            AndeanCharacterSystem.SpawnCharacterPrefab(
+                prefabIds[i],
+                stRoot,
+                "Modelo Encargado " + (i + 1),
+                Vector3.zero,
+                Quaternion.identity,
+                2.50f,
+                AndeanCharacterSystem.CharacterAnimState.Idle);
 
-            worldBillboards.Add(AddWorldLabel(stRoot, labels[i], 4.1f, new Color(1f, 0.95f, 0.45f)));
+            worldBillboards.Add(AddWorldLabel(stRoot, labels[i], 3.0f, new Color(1f, 0.95f, 0.45f)));
             stationNpcs.Add(stRoot);
         }
     }
@@ -1204,19 +985,21 @@ public sealed class Nivel2Manager : MonoBehaviour
     void BuildRealisticAndeanLandscape()
     {
         var oldDecor1 = GameObject.Find("Decoracion_Surrealista_V3");
-        if (oldDecor1 != null) Destroy(oldDecor1);
+        if (oldDecor1 != null) SafeDestroy(oldDecor1);
         var oldDecor2 = GameObject.Find("Decoracion_Andina_V2");
-        if (oldDecor2 != null) Destroy(oldDecor2);
+        if (oldDecor2 != null) SafeDestroy(oldDecor2);
 
         if (GameObject.Find("Paisaje_Realista_Andino") != null) return;
         var root = new GameObject("Paisaje_Realista_Andino").transform;
 
-        RealisticEnvironmentGenerator.CreateValleyTerrainMesh(
-            root, "Valle y Cordillera de los Andes",
-            new Vector3(0f, -0.04f, 0f),
-            420f, 420f, 110, 110, 175f, 175f);
-
-        RealisticEnvironmentGenerator.BuildAndeanMountainBackdrop(root, 220f, 85f, 20);
+        if (GameObject.Find("Terreno_Pucarani_Nivel2") == null)
+        {
+            AndeanTerrainSystem.BuildVillageTerrain(root);
+        }
+        else
+        {
+            AndeanTerrainSystem.BuildCordilleraHorizon(root, Vector3.zero, 1.05f);
+        }
 
         Vector3[] treePositions =
         {
@@ -1234,39 +1017,42 @@ public sealed class Nivel2Manager : MonoBehaviour
 
         Vector3[] boulderCoords =
         {
-            new Vector3(-16f, 0.4f, -26f), new Vector3(17f, 0.4f, -22f),
-            new Vector3(-29f, 0.5f, -8f), new Vector3(29f, 0.5f, 14f),
-            new Vector3(-19f, 0.4f, 26f), new Vector3(20f, 0.4f, 24f)
+            new Vector3(-16f, 0f, -26f), new Vector3(17f, 0f, -22f),
+            new Vector3(-29f, 0f, -8f),  new Vector3(29f, 0f, 14f),
+            new Vector3(-19f, 0f, 26f),  new Vector3(20f, 0f, 24f)
         };
         foreach (var bPos in boulderCoords)
         {
             RealisticEnvironmentGenerator.CreateRealisticBoulder(root, "Peñasco Andino", bPos, new Vector3(2.8f, 1.7f, 2.4f), new Color(0.48f, 0.42f, 0.36f), true);
         }
 
-        // Fuente de piedra central de la Plaza de Pucarani
-        var well = new GameObject("Fuente de Piedra de la Plaza").transform;
-        well.SetParent(root, false);
-        well.position = Vector3.zero;
-        var cobbleMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(4f, 2f));
-        var stoneMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.52f, 0.48f, 0.42f), new Vector2(3f, 2f));
-
-        var baseStep = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        baseStep.transform.SetParent(well, false);
-        baseStep.transform.localPosition = new Vector3(0, 0.14f, 0);
-        baseStep.transform.localScale = new Vector3(4.6f, 0.14f, 4.6f);
-        baseStep.GetComponent<Renderer>().sharedMaterial = cobbleMat;
-        Destroy(baseStep.GetComponent<Collider>());
-
-        var basin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        basin.transform.SetParent(well, false);
-        basin.transform.localPosition = new Vector3(0, 0.52f, 0);
-        basin.transform.localScale = new Vector3(3.1f, 0.38f, 3.1f);
-        basin.GetComponent<Renderer>().sharedMaterial = stoneMat;
-        Destroy(basin.GetComponent<Collider>());
-
-        var wellCol = well.gameObject.AddComponent<SphereCollider>();
-        wellCol.radius = 2.1f;
+        // Fuente Colonial de Piedra en la Plaza de Pucarani
+        var well = AndeanCharacterSystem.SpawnStylizedPrefab(
+            "Prefabs/Entorno/Prefab_Fuente_Colonial",
+            root,
+            "Fuente Colonial de la Plaza",
+            Vector3.zero,
+            Quaternion.identity,
+            Vector3.one);
+        if (well != null)
+        {
+            var wellCol = well.AddComponent<SphereCollider>();
+            wellCol.center = new Vector3(0f, 0.8f, 0f);
+            wellCol.radius = 2.4f;
+        }
     }
+
+#if UNITY_EDITOR
+    public void EditorPreviewBuild()
+    {
+        SetupVerticalSplitScreenCameras();
+        RealisticEnvironmentGenerator.ApplyRealisticSkyAndPostProcessing(new Color(1f, 0.88f, 0.72f), 28f, -35f, 1.32f);
+        UpgradeExistingSceneMaterialsToRealisticPbr();
+        BuildExpandedPucaraniMapAndZones();
+        BuildWorldFeatures();
+        BuildRealisticAndeanLandscape();
+    }
+#endif
 
     void BuildAtmosphericParticles()
     {
@@ -1294,11 +1080,10 @@ public sealed class Nivel2Manager : MonoBehaviour
 
     void HighlightWorkshopRing()
     {
-        if (workshopRing == null) return;
-        var renderer = workshopRing.GetComponent<Renderer>();
-        if (renderer == null) return;
-        Color readyColor = new Color(.22f, .92f, .46f);
-        renderer.sharedMaterial.color = readyColor;
+        if (workshopReadyLight == null) return;
+        workshopReadyLight.color = new Color(.25f, .96f, .48f);
+        workshopReadyLight.intensity = 3.2f;
+        workshopReadyLight.range = 14f;
     }
 
     void UpdateWorldFeatures()
@@ -1324,10 +1109,9 @@ public sealed class Nivel2Manager : MonoBehaviour
                 uc.root.Rotate(0f, 85f * dt, 0f, Space.World);
         }
 
-        if (workshopRing != null)
+        if (workshopReadyLight != null)
         {
-            float s = 3.6f + Mathf.Sin(t * 3f) * 0.18f;
-            workshopRing.localScale = new Vector3(s, 0.03f, s);
+            workshopReadyLight.intensity = 1.6f + Mathf.Sin(t * 2.5f) * 0.4f;
         }
         if (levelCamera != null)
         {
@@ -1492,7 +1276,7 @@ public sealed class Nivel2Manager : MonoBehaviour
         if (!keepCollider)
         {
             var collider = part.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
+            if (collider != null) SafeDestroy(collider);
         }
         return part;
     }
@@ -1508,7 +1292,7 @@ public sealed class Nivel2Manager : MonoBehaviour
         if (!keepCollider)
         {
             var collider = part.GetComponent<Collider>();
-            if (collider != null) Destroy(collider);
+            if (collider != null) SafeDestroy(collider);
         }
         return part;
     }
@@ -2048,7 +1832,8 @@ public sealed class Nivel2Manager : MonoBehaviour
             if (RealisticEnvironmentGenerator.DrawStyledButton(new Rect(bx + 780f, bar.y + 3f, 128f, 25f), "NIVEL 3 ▶", new Color(0.72f, 0.20f, 0.38f, 0.96f), 11))
             {
                 Time.timeScale = 1f;
-                SceneManager.LoadScene("Nivel 3");
+                FirstBikeLevel.LaunchWithMode(twoPlayers: true, stageIndex: 0);
+                SceneManager.LoadScene("Mapa_Jugable");
             }
         }
 

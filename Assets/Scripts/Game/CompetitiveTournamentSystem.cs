@@ -2079,7 +2079,7 @@ public static class PucaraniFbxLoader
             if (fbxCams[i] != null)
             {
                 fbxCams[i].enabled = false;
-                UnityEngine.Object.Destroy(fbxCams[i].gameObject);
+                RealisticEnvironmentGenerator.SafeDestroy(fbxCams[i].gameObject);
             }
         }
 
@@ -2088,7 +2088,7 @@ public static class PucaraniFbxLoader
         {
             if (fbxListeners[i] != null)
             {
-                UnityEngine.Object.Destroy(fbxListeners[i]);
+                RealisticEnvironmentGenerator.SafeDestroy(fbxListeners[i]);
             }
         }
 
@@ -2098,22 +2098,22 @@ public static class PucaraniFbxLoader
             if (fbxLights[i] != null)
             {
                 fbxLights[i].enabled = false;
-                UnityEngine.Object.Destroy(fbxLights[i].gameObject);
+                RealisticEnvironmentGenerator.SafeDestroy(fbxLights[i].gameObject);
             }
         }
 
-        // 2. Aplicar materiales URP mate a edificios, calles y vegetación de Pucarani
+        // 2. Aplicar materiales PBR con texturas orgánicas de 1024px y mapas de normales a edificios, calles y vegetación
         Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
         Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
 
         if (lit != null)
         {
-            Material wallMat = CreateMatteMaterial(lit, new Color(0.88f, 0.70f, 0.48f)); // Adobe tradicional de Pucarani
-            Material roofMat = CreateMatteMaterial(lit, new Color(0.74f, 0.26f, 0.14f)); // Teja colonial y calamina andina
-            Material primaryRoadMat = RealisticEnvironmentGenerator.GetAsphaltMaterial(new Vector2(18f, 18f));
+            Material wallMat = RealisticEnvironmentGenerator.GetAdobeWallMaterial(new Color(0.92f, 0.80f, 0.64f), new Vector2(3f, 3f));
+            Material roofMat = RealisticEnvironmentGenerator.GetTerracottaRoofMaterial(new Vector2(4f, 4f));
+            Material primaryRoadMat = RealisticEnvironmentGenerator.GetRockMaterial(new Color(0.56f, 0.50f, 0.42f), new Vector2(18f, 18f));
             Material cobbleRoadMat = RealisticEnvironmentGenerator.GetCobblestoneMaterial(new Vector2(22f, 22f));
-            Material trailMat = CreateMatteMaterial(lit, new Color(0.48f, 0.38f, 0.26f)); // Senderos y caminos vecinales
-            Material vegMat = CreateMatteMaterial(lit, new Color(0.24f, 0.48f, 0.20f));   // Vegetación del altiplano
+            Material trailMat = RealisticEnvironmentGenerator.GetAndeanTerrainMaterial(new Vector2(20f, 20f));
+            Material vegMat = RealisticEnvironmentGenerator.GetAltiplanoGrassMaterial(new Vector2(16f, 16f));
 
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -2125,7 +2125,7 @@ public static class PucaraniFbxLoader
                 Collider existingCol = r.GetComponent<Collider>();
                 if (existingCol != null)
                 {
-                    UnityEngine.Object.Destroy(existingCol);
+                    RealisticEnvironmentGenerator.SafeDestroy(existingCol);
                 }
 
                 if (n.Contains("profile"))
